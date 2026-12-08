@@ -1,0 +1,40 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Misc
+.DS_Store
+*.pem
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Supabase CLI local link state
+supabase/.temp/
+
+# Local unrelated files
+/retraite_animation.html
+/retraite_cinematique.html
+/voixoff_complete.mp3
+/a993f1c5-e341-4f44-8c6b-531ca5329a57.mp4

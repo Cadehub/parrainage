@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bordeaux-primary: #671B35;
+    --bordeaux-institutional: #800020;
+    --bordeaux-secondary: #8C3453;
+    --bordeaux-light: #F3E5EA;
+    --gold-primary: #D4AF37;
+    --gold-dark: #B8860B;
+    --surface-main: #FFFFFF;
+    --surface-secondary: #F7F1F3;
+    --ink-primary: #241B1F;
+    --ink-secondary: #75666D;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: #ffffff;
+    color: #241b1f;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #241b1f;
+    font-feature-settings: "kern" 1, "liga" 1;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #800020;
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .signature-rule {
+    position: relative;
+  }
+
+  .signature-rule::after {
+    content: '';
+    display: block;
+    width: 64px;
+    height: 3px;
+    margin-top: 12px;
+    background: linear-gradient(90deg, #800020 0%, #800020 62%, #D4AF37 62%, #D4AF37 100%);
+  }
+
+  .signature-rule-center::after {
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
