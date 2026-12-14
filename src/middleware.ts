@@ -20,7 +20,10 @@ export async function middleware(request: NextRequest) {
     }
 
     if (pathname !== '/ouverture') {
-      const response = NextResponse.redirect(new URL('/ouverture', request.url));
+      const response = new NextResponse(null, {
+        status: 307,
+        headers: { Location: '/ouverture' },
+      });
       response.headers.set('Cache-Control', 'no-store, max-age=0, must-revalidate');
       response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
       return response;

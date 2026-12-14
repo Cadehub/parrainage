@@ -22,9 +22,16 @@ describe('site launch gate', () => {
     vi.useFakeTimers();
     vi.setSystemTime(SITE_LAUNCH_AT - 1);
 
-    const pageResponse = await middleware(new NextRequest('https://example.test/recherche'));
+    const pageResponse = await middleware(
+      new NextRequest('https://localhost:3100/recherche', {
+        headers: {
+          'x-forwarded-host': 'parrainage.biteckethan.com',
+          'x-forwarded-proto': 'https',
+        },
+      })
+    );
     expect(pageResponse.status).toBe(307);
-    expect(pageResponse.headers.get('location')).toBe('https://example.test/ouverture');
+    expect(pageResponse.headers.get('location')).toBe('/ouverture');
     expect(pageResponse.headers.get('cache-control')).toContain('no-store');
 
     const apiResponse = await middleware(new NextRequest('https://example.test/api/public/search'));
