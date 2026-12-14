@@ -20,10 +20,24 @@ export async function middleware(request: NextRequest) {
     }
 
     if (pathname !== '/ouverture') {
-      const response = new NextResponse(null, {
-        status: 307,
-        headers: { Location: '/ouverture' },
-      });
+      const requestHost = (
+        request.headers.get('x-forwarded-host') ??
+        request.headers.get('host') ??
+        ''
+      )
+        .split(',')[0]
+        ?.trim()
+        .toLowerCase() ?? '';
+      const isLocalHost =
+        requestHost === 'localhost' ||
+        requestHost.startsWith('localhost:') ||
+        requestHost === '127.0.0.1' ||
+        requestHost.startsWith('127.0.0.1:');
+      const redirectBase =
+        process.env.NODE_ENV !== 'production' && isLocalHost
+          ? request.url
+          : 'https://parrainage.biteckethan.com';
+      const response = NextResponse.redirect(new URL('/ouverture', redirectBase));
       response.headers.set('Cache-Control', 'no-store, max-age=0, must-revalidate');
       response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
       return response;

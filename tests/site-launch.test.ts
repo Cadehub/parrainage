@@ -31,7 +31,9 @@ describe('site launch gate', () => {
       })
     );
     expect(pageResponse.status).toBe(307);
-    expect(pageResponse.headers.get('location')).toBe('/ouverture');
+    expect(pageResponse.headers.get('location')).toBe(
+      'https://parrainage.biteckethan.com/ouverture'
+    );
     expect(pageResponse.headers.get('cache-control')).toContain('no-store');
 
     const apiResponse = await middleware(new NextRequest('https://example.test/api/public/search'));
