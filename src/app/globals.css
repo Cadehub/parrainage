@@ -73,3 +73,55 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@media (max-height: 500px) {
+  .countdown-page {
+    padding-block: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .countdown-page__brand {
+    padding: 0.25rem 0.5rem;
+  }
+
+  .countdown-page__content {
+    padding-block: 0;
+  }
+
+  .countdown-page__eyebrow {
+    padding-block: 0.25rem;
+  }
+
+  .countdown-page__heading {
+    margin-top: 0.5rem;
+    font-size: clamp(1.5rem, 5.5svh, 2.5rem);
+    line-height: 1;
+  }
+
+  .countdown-page__heading-accent {
+    display: inline;
+    margin-left: 0.25em;
+    margin-top: 0;
+  }
+
+  .countdown-page__description {
+    margin-top: 0.5rem;
+    line-height: 1.35;
+  }
+
+  .countdown-page__timer {
+    margin-top: 0.75rem;
+  }
+
+  .countdown-page__timer-card {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .countdown-page__date {
+    margin-top: 0.5rem;
+  }
+
+  .countdown-page__footer {
+    padding-top: 0.4rem;
+  }
+}

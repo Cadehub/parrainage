@@ -149,6 +149,26 @@ L'importateur (`/admin/import`) **ne fige pas un format rigide** : il détecte a
    - `NEXT_PUBLIC_APP_URL=https://votre-domaine.cm`
 4. Déployez puis vérifiez l'accès public (`/`, `/recherche`, `/attestation`) et l'accès protégé (`/admin/login`).
 
+### Ouverture programmée
+
+Jusqu'au **15 décembre 2026 à 00:00, heure de Douala (UTC+1)**, les pages et les API sont bloquées côté serveur ; seule la page de compte à rebours est affichée. À l'heure prévue, le site s'ouvre automatiquement sans nouvelle commande de déploiement. Vérifiez que l'horloge du serveur est synchronisée (NTP) et déployez l'application avant l'échéance.
+
+Le contrôle est effectué côté serveur : il ne dépend ni du navigateur ni de son horloge. Avant l'ouverture, les requêtes de pages sont redirigées, les API et les requêtes d'écriture sont refusées, et les réponses ne sont pas mises en cache. En production, gardez le serveur Next.js derrière le reverse proxy et bloquez l'accès public direct à son port ; seules les ressources statiques non sensibles restent servies directement.
+
+Sur un serveur Linux déjà configuré avec Node.js, npm, Git et PM2, depuis le dossier du projet :
+
+```bash
+git pull origin main
+npm ci
+npm run typecheck
+npm test
+npm run build
+pm2 restart parrainage-iut --update-env || pm2 start npm --name parrainage-iut -- start
+pm2 save
+```
+
+Configurez les variables de production dans l'environnement du serveur (notamment les variables Supabase et `NEXT_PUBLIC_APP_URL`) avant le build. Le reverse proxy HTTPS existant doit transmettre le trafic vers le port utilisé par Next.js (par défaut `3000`).
+
 ---
 
 ## 9. Cartographie des routes

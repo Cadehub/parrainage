@@ -1,12 +1,26 @@
+import type { Metadata } from 'next';
 import type { PublicStats } from '@/types/database';
+import { CountdownView } from '@/components/public/CountdownView';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { HomeView } from '@/components/public/HomeView';
 import { getPlatformSettings } from '@/lib/settings';
 import { isSupabaseServiceConfigured } from '@/lib/supabase/config';
 import { createServiceSupabaseClient } from '@/lib/supabase/admin';
+import { isSiteOpen, SITE_LAUNCH_AT } from '@/lib/site-launch';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  if (!isSiteOpen()) {
+    return {
+      title: 'Ouverture prochaine | Opening soon',
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return {};
+}
 
 async function loadPublicStats(): Promise<PublicStats> {
   if (!isSupabaseServiceConfigured()) {
@@ -54,6 +68,10 @@ async function loadPublicStats(): Promise<PublicStats> {
 }
 
 export default async function HomePage() {
+  if (!isSiteOpen()) {
+    return <CountdownView targetTime={SITE_LAUNCH_AT} initialTime={Date.now()} />;
+  }
+
   const [stats, settings] = await Promise.all([loadPublicStats(), getPlatformSettings()]);
 
   return (
