@@ -28,7 +28,9 @@ export async function GET() {
         (from, to) =>
           supabase
             .from('assignments')
-            .select('filleul_id, parrain:participants!assignments_parrain_id_fkey(full_name, phone)')
+            .select(
+              'filleul_id, parrain_phone_raw, parrain:participants!assignments_parrain_id_fkey(full_name, phone)'
+            )
             .eq('status', 'ACTIVE')
             .order('id', { ascending: true })
             .range(from, to),
@@ -36,14 +38,21 @@ export async function GET() {
       ),
     ]);
 
-    const parrainByFilleul = new Map<string, { full_name: string; phone: string }>();
+    const parrainByFilleul = new Map<string, { full_name: string | null; phone: string | null }>();
     for (const row of activeAssignments as unknown as Array<{
       filleul_id: string;
-      parrain: { full_name: string; phone: string } | Array<{ full_name: string; phone: string }> | null;
+      parrain_phone_raw?: string | null;
+      parrain:
+        | { full_name: string | null; phone: string | null }
+        | Array<{ full_name: string | null; phone: string | null }>
+        | null;
     }>) {
       const parrain = Array.isArray(row.parrain) ? row.parrain[0] : row.parrain;
-      if (parrain) {
-        parrainByFilleul.set(row.filleul_id, parrain);
+      if (parrain || row.parrain_phone_raw) {
+        parrainByFilleul.set(row.filleul_id, {
+          full_name: parrain?.full_name ?? null,
+          phone: parrain?.phone ?? row.parrain_phone_raw ?? null,
+        });
       }
     }
 

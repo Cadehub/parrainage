@@ -1,9 +1,14 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
+    --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     --bordeaux-primary: #671B35;
     --bordeaux-institutional: #800020;
     --bordeaux-secondary: #8C3453;
@@ -20,6 +25,7 @@
     scroll-behavior: smooth;
     background-color: #ffffff;
     color: #241b1f;
+    overflow-x: clip;
   }
 
   body {
@@ -27,7 +33,7 @@
     color: #241b1f;
     font-feature-settings: "kern" 1, "liga" 1;
     -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   *:focus-visible {

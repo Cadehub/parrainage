@@ -79,4 +79,6 @@ export const RATE_LIMITS = {
   PUBLIC_ATTESTATION: { limit: 10, windowMs: 60_000 }, // 10 attestations / min / IP
   PUBLIC_PROFILE: { limit: 40, windowMs: 60_000 },
   ADMIN_LOGIN: { limit: 8, windowMs: 5 * 60_000 }, // 8 tentatives / 5 min / IP
+  PARRAIN_SEARCH: { limit: 30, windowMs: 60_000 },
+  PARRAIN_LOGIN: { limit: 10, windowMs: 5 * 60_000 },
 } as const;

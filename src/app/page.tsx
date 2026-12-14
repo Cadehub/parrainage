@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import type { PublicStats } from '@/types/database';
 import { CountdownView } from '@/components/public/CountdownView';
-import { PublicHeader } from '@/components/layout/PublicHeader';
-import { PublicFooter } from '@/components/layout/PublicFooter';
+import { PublicShell } from '@/components/layout/PublicShell';
 import { HomeView } from '@/components/public/HomeView';
 import { getPlatformSettings } from '@/lib/settings';
 import { isSupabaseServiceConfigured } from '@/lib/supabase/config';
@@ -75,12 +74,8 @@ export default async function HomePage() {
   const [stats, settings] = await Promise.all([loadPublicStats(), getPlatformSettings()]);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <PublicHeader />
-      <div className="flex-1">
-        <HomeView stats={stats} settings={settings} />
-      </div>
-      <PublicFooter />
-    </div>
+    <PublicShell>
+      <HomeView stats={stats} settings={settings} />
+    </PublicShell>
   );
 }

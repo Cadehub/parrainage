@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { OfficialLogos } from '@/components/brand/OfficialLogos';
 import { LanguageSwitcher } from '@/components/brand/LanguageSwitcher';
+import { ItSupportButton } from '@/components/public/ItSupportButton';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useSettings } from '@/components/providers/SettingsProvider';
 
@@ -65,9 +66,7 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/admin/login" className="transition-colors hover:text-white">
-                  {dict.nav.admin}
-                </Link>
+                <ItSupportButton variant="footer" />
               </li>
             </ul>
           </div>

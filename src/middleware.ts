@@ -32,8 +32,8 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  // Ne protège que l'espace /admin/* (sauf /admin/login)
-  if (!pathname.startsWith('/admin') || pathname === '/admin/login') {
+  // Protège tout l'espace /admin/* (aucune redirection vers une page de login publique)
+  if (!pathname.startsWith('/admin')) {
     return NextResponse.next();
   }
 
@@ -41,9 +41,7 @@ export async function middleware(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes('YOUR_PROJECT_REF')) {
-    const loginUrl = new URL('/admin/login', request.url);
-    loginUrl.searchParams.set('reason', 'not_configured');
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(new URL('/', request.url));
   }
 
   let response = NextResponse.next({
@@ -73,14 +71,10 @@ export async function middleware(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      const loginUrl = new URL('/admin/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(new URL('/', request.url));
     }
   } catch {
-    const loginUrl = new URL('/admin/login', request.url);
-    loginUrl.searchParams.set('reason', 'auth_error');
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(new URL('/', request.url));
   }
 
   return response;

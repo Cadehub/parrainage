@@ -10,13 +10,14 @@ export async function POST(request: NextRequest) {
   try {
     const admin = await requireAdmin('EDITOR');
     const body = await request.json();
-    const { assignment_id } = revokeAssignmentSchema.parse(body);
+    const { assignment_id, reason } = revokeAssignmentSchema.parse(body);
 
     const supabase = createServiceSupabaseClient();
 
     const { data, error } = await supabase.rpc('admin_revoke_assignment', {
       p_assignment_id: assignment_id,
       p_admin_id: admin.id,
+      p_reason: reason ?? null,
     });
 
     if (error) {

@@ -155,7 +155,7 @@ export default function AttestationPage() {
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
         <div className="grid gap-10 lg:grid-cols-12">
           {/* Left Column: Direct CSV-backed lookup & 1-click PDF download */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <h1 className="signature-rule font-serif text-3xl font-medium text-ink sm:text-4xl">
               {dict.attestationPage.title}
             </h1>
@@ -234,9 +234,11 @@ export default function AttestationPage() {
                           <div>
                             <p className="font-serif text-base font-medium text-ink">{c.full_name}</p>
                             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                              <Badge variant="bordeaux">{c.filiere}</Badge>
-                              <Badge variant="neutral">{c.niveau}</Badge>
-                              <span className="font-mono text-ink-secondary">{c.masked_phone}</span>
+                              {c.filiere && <Badge variant="bordeaux">{c.filiere}</Badge>}
+                              {c.niveau && <Badge variant="neutral">{c.niveau}</Badge>}
+                              {c.masked_phone && (
+                                <span className="font-mono text-ink-secondary">{c.masked_phone}</span>
+                              )}
                             </div>
                           </div>
                           <ArrowRight className="h-4 w-4 shrink-0 text-bordeaux-primary" />
@@ -275,11 +277,17 @@ export default function AttestationPage() {
                       {selectedCandidate.full_name}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <Badge variant="bordeaux">{selectedCandidate.filiere}</Badge>
-                      <Badge variant="neutral">{selectedCandidate.niveau}</Badge>
-                      <Badge variant="neutral">
-                        {selectedCandidate.langue === 'EN' ? dict.common.langEn : dict.common.langFr}
-                      </Badge>
+                      {selectedCandidate.filiere && (
+                        <Badge variant="bordeaux">{selectedCandidate.filiere}</Badge>
+                      )}
+                      {selectedCandidate.niveau && (
+                        <Badge variant="neutral">{selectedCandidate.niveau}</Badge>
+                      )}
+                      {selectedCandidate.langue && (
+                        <Badge variant="neutral">
+                          {selectedCandidate.langue === 'EN' ? dict.common.langEn : dict.common.langFr}
+                        </Badge>
+                      )}
                     </div>
                   </div>
 
@@ -363,7 +371,7 @@ export default function AttestationPage() {
           </div>
 
           {/* Right column: Official specimen & authenticity info */}
-          <div className="space-y-6 lg:col-span-5">
+          <div className="min-w-0 space-y-6 lg:col-span-5">
             <div className="relative rounded-panel border-2 border-bordeaux-institutional bg-white p-6 shadow-subtle">
               <div
                 aria-hidden="true"

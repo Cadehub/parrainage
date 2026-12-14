@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Download, Eye, FileCheck2, Search } from 'lucide-react';
-import type { Participant, ParticipantLangue } from '@/types/database';
+import type { AssignmentMatchingStatus, Participant, ParticipantLangue } from '@/types/database';
 import { AdminShell } from '@/components/admin/AdminShell';
 import {
   AttestationPreviewPanel,
@@ -14,16 +14,19 @@ import { Input, Select } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { formatParrainIdentifier } from '@/lib/normalization';
 
 interface ActiveRow {
   id: string;
   filleul_id: string;
+  parrain_phone_raw?: string | null;
+  matching_status?: AssignmentMatchingStatus;
   filleul: Participant;
-  parrain: Participant;
+  parrain: Participant | null;
 }
 
 export default function AdminAttestationsPage() {
-  const { dict } = useLanguage();
+  const { dict, locale } = useLanguage();
   const [search, setSearch] = useState('');
   const [docLocale, setDocLocale] = useState<ParticipantLangue>('FR');
   const [rows, setRows] = useState<ActiveRow[]>([]);
@@ -59,13 +62,20 @@ export default function AdminAttestationsPage() {
   const previewOptions = useMemo<PreviewFilleulOption[]>(
     () =>
       rows
-        .filter((r) => r.filleul?.full_name && r.parrain?.full_name)
-        .map((r) => ({
-          filleulId: r.filleul_id,
-          filleulName: r.filleul.full_name,
-          parrainName: r.parrain.full_name,
-        })),
-    [rows]
+        .filter((r) => Boolean(r.filleul?.full_name))
+        .map((r) => {
+          const parrainIdent = formatParrainIdentifier(
+            r.parrain,
+            r.parrain_phone_raw,
+            docLocale
+          );
+          return {
+            filleulId: r.filleul_id,
+            filleulName: r.filleul.full_name!,
+            parrainName: parrainIdent.displayTitle,
+          };
+        }),
+    [rows, docLocale]
   );
 
   return (
@@ -134,8 +144,58 @@ export default function AdminAttestationsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <>
+            <div className="divide-y divide-surface-border md:hidden">
+              {rows.map((row) => {
+                const parrainIdent = formatParrainIdentifier(
+                  row.parrain,
+                  row.parrain_phone_raw,
+                  locale
+                );
+                return (
+                  <div key={row.id} className="space-y-3 p-4">
+                    <div>
+                      <p className="font-medium text-ink">
+                        {row.filleul?.full_name ?? row.filleul?.phone ?? '—'}
+                      </p>
+                      <p className="text-xs text-ink-secondary">
+                        {[row.filleul?.filiere, row.filleul?.niveau].filter(Boolean).join(' • ') || '—'}
+                      </p>
+                    </div>
+                    <div className="text-xs">
+                      <p className="font-medium text-bordeaux-primary">{parrainIdent.displayTitle}</p>
+                      {parrainIdent.hasName && parrainIdent.contactPhone && (
+                        <p className="font-mono text-ink-secondary">{parrainIdent.contactPhone}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => {
+                          setPreviewFilleulId(row.filleul_id);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        <span>{dict.admin.attestationPreviewButton}</span>
+                      </Button>
+                      <a
+                        href={`/api/admin/attestation/${row.filleul_id}?locale=${docLocale}`}
+                        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-control bg-bordeaux-primary px-3.5 text-xs font-medium text-white hover:bg-bordeaux-institutional"
+                      >
+                        <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        <span>PDF ({docLocale})</span>
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
               <thead className="border-b border-surface-border bg-surface-subtle text-xs text-ink-secondary">
                 <tr>
                   <th className="px-5 py-3.5 font-medium">{dict.common.roleFilleul}</th>
@@ -145,61 +205,75 @@ export default function AdminAttestationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
-                {rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-surface-subtle/60">
-                    <td className="px-5 py-3.5">
-                      <p className="font-medium text-ink">{row.filleul?.full_name}</p>
-                      <p className="text-xs text-ink-secondary">
-                        {row.filleul?.filiere} • {row.filleul?.niveau}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <p className="font-medium text-bordeaux-primary">
-                        {row.parrain?.full_name}
-                      </p>
-                      <p className="text-xs text-ink-secondary">{row.parrain?.phone}</p>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge variant={row.filleul?.formation ? 'success' : 'neutral'}>
-                          {dict.admin.colFormation}: {row.filleul?.formation ?? '—'}
-                        </Badge>
-                        <Badge variant={row.filleul?.salle ? 'success' : 'neutral'}>
-                          {dict.admin.colSalle}: {row.filleul?.salle ?? '—'}
-                        </Badge>
-                        <Badge variant={row.parrain?.sexe ? 'success' : 'neutral'}>
-                          {dict.admin.parrainSexeLabel}: {row.parrain?.sexe ?? '—'}
-                        </Badge>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setPreviewFilleulId(row.filleul_id);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                        >
-                          <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
-                          <span>{dict.admin.attestationPreviewButton}</span>
-                        </Button>
-                        <a
-                          href={`/api/admin/attestation/${row.filleul_id}?locale=${docLocale}`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-control bg-bordeaux-primary px-3.5 text-xs font-medium text-white hover:bg-bordeaux-institutional"
-                        >
-                          <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
-                          <span>PDF ({docLocale})</span>
-                        </a>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  const parrainIdent = formatParrainIdentifier(
+                    row.parrain,
+                    row.parrain_phone_raw,
+                    locale
+                  );
+                  return (
+                    <tr key={row.id} className="hover:bg-surface-subtle/60">
+                      <td className="px-5 py-3.5">
+                        <p className="font-medium text-ink">
+                          {row.filleul?.full_name ?? row.filleul?.phone ?? '—'}
+                        </p>
+                        <p className="text-xs text-ink-secondary">
+                          {[row.filleul?.filiere, row.filleul?.niveau].filter(Boolean).join(' • ') || '—'}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <p className="font-medium text-bordeaux-primary">
+                          {parrainIdent.displayTitle}
+                        </p>
+                        {parrainIdent.hasName && parrainIdent.contactPhone && (
+                          <p className="font-mono text-xs text-ink-secondary">
+                            {parrainIdent.contactPhone}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant={row.filleul?.formation ? 'success' : 'neutral'}>
+                            {dict.admin.colFormation}: {row.filleul?.formation ?? '—'}
+                          </Badge>
+                          <Badge variant={row.filleul?.salle ? 'success' : 'neutral'}>
+                            {dict.admin.colSalle}: {row.filleul?.salle ?? '—'}
+                          </Badge>
+                          <Badge variant={row.parrain?.sexe ? 'success' : 'neutral'}>
+                            {dict.admin.parrainSexeLabel}: {row.parrain?.sexe ?? '—'}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setPreviewFilleulId(row.filleul_id);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                          >
+                            <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
+                            <span>{dict.admin.attestationPreviewButton}</span>
+                          </Button>
+                          <a
+                            href={`/api/admin/attestation/${row.filleul_id}?locale=${docLocale}`}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-control bg-bordeaux-primary px-3.5 text-xs font-medium text-white hover:bg-bordeaux-institutional"
+                          >
+                            <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
+                            <span>PDF ({docLocale})</span>
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </AdminShell>

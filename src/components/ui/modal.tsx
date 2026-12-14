@@ -37,7 +37,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -47,29 +47,31 @@ export function Modal({
     >
       <div
         className={cn(
-          'w-full rounded-panel border border-surface-border bg-white shadow-elevated overflow-hidden',
+          'w-full overflow-hidden rounded-t-panel border border-surface-border bg-white shadow-elevated sm:rounded-panel',
           maxWidthClass
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-surface-border px-6 py-4">
-          <div>
-            <h2 id={titleId} className="font-serif text-xl font-medium text-ink">
+        <div className="flex items-start justify-between gap-3 border-b border-surface-border px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
+          <div className="min-w-0">
+            <h2 id={titleId} className="font-serif text-lg font-medium text-ink sm:text-xl">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-ink-secondary">{description}</p>
+              <p className="mt-1 text-xs text-ink-secondary sm:text-sm">{description}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={dict.common.close}
-            className="rounded-control p-1.5 text-ink-secondary transition-colors hover:bg-surface-secondary hover:text-ink"
+            className="shrink-0 rounded-control p-1.5 text-ink-secondary transition-colors hover:bg-surface-secondary hover:text-ink"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
-        <div className="max-h-[78vh] overflow-y-auto px-6 py-5">{children}</div>
+        <div className="max-h-[82dvh] overflow-y-auto px-4 py-4 sm:max-h-[78vh] sm:px-6 sm:py-5">
+          {children}
+        </div>
       </div>
     </div>
   );

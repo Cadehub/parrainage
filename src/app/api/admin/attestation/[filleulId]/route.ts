@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { Participant, ParticipantLangue } from '@/types/database';
+import type { Assignment, Participant, ParticipantLangue } from '@/types/database';
 import { generateAttestationPdf } from '@/lib/attestation-pdf';
 import { requireAdmin } from '@/lib/auth';
 import { AppError, handleApiError } from '@/lib/errors';
@@ -39,29 +39,53 @@ export async function GET(
 
     const { data: active } = await supabase
       .from('assignments')
-      .select('id, parrain_id')
+      .select('id, parrain_id, parrain_phone_raw, parrain_phone_normalized')
       .eq('filleul_id', filleul.id)
       .eq('status', 'ACTIVE')
-      .maybeSingle<{ id: string; parrain_id: string }>();
+      .maybeSingle<Pick<Assignment, 'id' | 'parrain_id' | 'parrain_phone_raw' | 'parrain_phone_normalized'>>();
 
     if (!active) {
       throw new AppError('Ce filleul ne possède aucune attribution active.', 404, 'NO_ACTIVE_ASSIGNMENT');
     }
 
-    const { data: parrain } = await supabase
-      .from('participants')
-      .select('*')
-      .eq('id', active.parrain_id)
-      .maybeSingle<Participant>();
+    let parrain: Participant | null = null;
+    if (active.parrain_id) {
+      const { data: parrainRow } = await supabase
+        .from('participants')
+        .select('*')
+        .eq('id', active.parrain_id)
+        .maybeSingle<Participant>();
+      parrain = parrainRow ?? null;
+    }
 
-    if (!parrain) {
-      throw new AppError('Parrain attribué introuvable.', 404, 'PARRAIN_NOT_FOUND');
+    const fallbackPhone =
+      active.parrain_phone_raw ||
+      parrain?.phone_raw ||
+      parrain?.phone ||
+      active.parrain_phone_normalized ||
+      null;
+
+    if (!parrain && !fallbackPhone) {
+      throw new AppError('Informations du parrain attribué introuvables.', 404, 'PARRAIN_NOT_FOUND');
     }
 
     const settings = await getPlatformSettings();
     const { bytes, fileName } = await generateAttestationPdf({
       filleul,
-      parrain,
+      parrain: parrain
+        ? {
+            ...parrain,
+            phone_raw: active.parrain_phone_raw || parrain.phone_raw || parrain.phone,
+          }
+        : {
+            full_name: null,
+            phone: fallbackPhone,
+            phone_raw: fallbackPhone,
+            filiere: null,
+            niveau: null,
+            sexe: null,
+            formation: null,
+          },
       settings,
       locale,
     });

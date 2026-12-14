@@ -31,11 +31,16 @@ export async function GET() {
             .range(from, to),
         { errorMessage: 'Erreur lors du chargement des filleuls.' }
       ),
-      fetchAllRows<{ id: string; filleul_id: string; parrain_id: string }>(
+      fetchAllRows<{
+        id: string;
+        filleul_id: string;
+        parrain_id: string | null;
+        matching_status?: string;
+      }>(
         (from, to) =>
           supabase
             .from('assignments')
-            .select('id, filleul_id, parrain_id')
+            .select('id, filleul_id, parrain_id, matching_status')
             .eq('status', 'ACTIVE')
             .order('id', { ascending: true })
             .range(from, to),
@@ -44,7 +49,7 @@ export async function GET() {
       supabase
         .from('audit_logs')
         .select(
-          'id, action, entity_type, entity_id, previous_values, new_values, created_at, admin:admin_profiles(id, full_name, email, role)'
+          'id, action, entity_type, entity_id, previous_values, new_values, metadata, created_at, admin:admin_profiles(id, full_name, email, role)'
         )
         .order('created_at', { ascending: false })
         .limit(12),
@@ -58,10 +63,19 @@ export async function GET() {
     const filleulIds = filleuls.map((f) => f.id);
 
     const assignedFilleulSet = new Set(activeAssignments.map((a) => a.filleul_id));
-    const assignedParrainSet = new Set(activeAssignments.map((a) => a.parrain_id));
+    const assignedParrainSet = new Set(
+      activeAssignments.map((a) => a.parrain_id).filter((id): id is string => Boolean(id))
+    );
 
     const unassignedFilleuls = filleulIds.filter((id) => !assignedFilleulSet.has(id)).length;
     const unassignedParrains = parrainIds.filter((id) => !assignedParrainSet.has(id)).length;
+
+    const unmatchedAssignments = activeAssignments.filter(
+      (a) => !a.parrain_id || a.matching_status === 'UNMATCHED_PHONE'
+    ).length;
+    const ambiguousAssignments = activeAssignments.filter(
+      (a) => a.matching_status === 'AMBIGUOUS_PHONE'
+    ).length;
 
     return NextResponse.json({
       kpis: {
@@ -70,6 +84,10 @@ export async function GET() {
         totalAssignments: activeAssignments.length,
         unassignedFilleuls,
         unassignedParrains,
+      },
+      qualityMetrics: {
+        unmatchedAssignments,
+        ambiguousAssignments,
       },
       recentLogs: recentLogsRes.data ?? [],
     });

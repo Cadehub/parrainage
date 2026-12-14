@@ -1,33 +1,13 @@
 import { cache } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
-import { JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import { Toaster } from 'sonner';
 import { getDictionary, LOCALE_COOKIE_NAME, normalizeLocale } from '@/i18n';
 import { getPlatformSettings } from '@/lib/settings';
 import { AppProviders } from '@/components/providers/AppProviders';
 import './globals.css';
 
-const editorial = Newsreader({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-editorial',
-  display: 'swap',
-});
 
-const sans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-const mono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  variable: '--font-mono',
-  display: 'swap',
-});
 
 const getLayoutPlatformSettings = cache(getPlatformSettings);
 
@@ -42,12 +22,28 @@ export async function generateMetadata(): Promise<Metadata> {
     (locale === 'EN' ? settings.intro_text_en : settings.intro_text_fr) ||
     dict.footer.description;
 
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+
   return {
+    metadataBase: new URL(baseUrl),
     title: {
       default: defaultTitle,
       template: `%s | ${settings.seal_label}`,
     },
     description,
+    openGraph: {
+      type: 'website',
+      locale: locale === 'EN' ? 'en_US' : 'fr_FR',
+      url: baseUrl,
+      siteName: defaultTitle,
+      title: defaultTitle,
+      description,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: defaultTitle,
+      description,
+    },
   };
 }
 
@@ -71,7 +67,6 @@ export default async function RootLayout({
   return (
     <html
       lang={initialLocale.toLowerCase()}
-      className={`${editorial.variable} ${sans.variable} ${mono.variable}`}
     >
       <body className="min-h-screen bg-surface font-sans text-ink antialiased selection:bg-bordeaux-light selection:text-bordeaux-institutional">
         <AppProviders initialLocale={initialLocale} initialSettings={settings}>

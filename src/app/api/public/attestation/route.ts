@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { Participant } from '@/types/database';
+import type { Assignment, Participant } from '@/types/database';
 import { generateAttestationPdf } from '@/lib/attestation-pdf';
 import { AppError, handleApiError } from '@/lib/errors';
 import { normalizePhone, scoreNameMatch } from '@/lib/normalization';
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from '@/lib/rate-limit';
 import { getPlatformSettings } from '@/lib/settings';
 import { createServiceSupabaseClient } from '@/lib/supabase/admin';
+import { isPublicAttributionPublished } from '@/lib/public-visibility';
 import { verifyAccessToken } from '@/lib/tokens';
 import { publicAttestationRequestSchema } from '@/lib/validation';
 
@@ -32,10 +33,9 @@ export async function POST(request: NextRequest) {
 
     if (parsed.token) {
       // Vérifie que le jeton signé appartient STRICTEMENT à un FILLEUL.
-      // Les informations figurant sur l'attestation proviennent directement des données
-      // officielles importées (CSV) en base — aucune ressaisie n'est demandée au filleul.
+      // Un parrain ne peut jamais utiliser son jeton pour télécharger l'attestation d'un filleul.
       const decoded = verifyAccessToken(parsed.token, 'FILLEUL');
-      if (!decoded) {
+      if (!decoded || decoded.pid.startsWith('phone:')) {
         throw new AppError(
           'Jeton invalide, expiré ou non autorisé pour la génération d’attestation.',
           403,
@@ -57,6 +57,15 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = createServiceSupabaseClient();
+    const published = await isPublicAttributionPublished(supabase);
+    if (!published) {
+      throw new AppError(
+        'Les attributions officielles ne sont pas encore publiées. Les attestations seront disponibles après validation finale de la campagne par l’administration.',
+        403,
+        'ATTESTATIONS_NOT_PUBLISHED'
+      );
+    }
+
     let filleul: Participant | null = null;
 
     if (verifiedPid) {
@@ -77,14 +86,17 @@ export async function POST(request: NextRequest) {
 
       filleul = data ?? null;
     } else if (parsed.full_name && requiredNormalizedPhone) {
-      // Double vérification identitaire : numéro normalisé exact + correspondance de nom
-      const { data } = await supabase
+      // Supporte le cas où plusieurs étudiants partagent un même numéro de téléphone
+      const { data: candidates } = await supabase
         .from('participants')
         .select('*')
-        .eq('normalized_phone', requiredNormalizedPhone)
-        .maybeSingle<Participant>();
+        .or(
+          `normalized_phone.eq.${requiredNormalizedPhone},secondary_normalized_phones.cs.{${requiredNormalizedPhone}}`
+        )
+        .limit(10);
 
-      if (!data) {
+      const allRows = (candidates ?? []) as Participant[];
+      if (allRows.length === 0) {
         throw new AppError(
           'Aucun profil filleul ne correspond à ces informations.',
           404,
@@ -92,7 +104,8 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (data.role !== 'FILLEUL') {
+      const filleulRows = allRows.filter((r) => r.role === 'FILLEUL');
+      if (filleulRows.length === 0) {
         throw new AppError(
           'Les attestations de parrainage sont réservées exclusivement aux filleuls.',
           403,
@@ -100,8 +113,11 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const matchScore = scoreNameMatch(parsed.full_name, data.normalized_name);
-      if (matchScore < 65) {
+      const best = filleulRows
+        .map((row) => ({ row, score: scoreNameMatch(parsed.full_name!, row.normalized_name) }))
+        .sort((a, b) => b.score - a.score)[0];
+
+      if (!best || best.score < 65) {
         throw new AppError(
           'Le nom saisi ne correspond pas au numéro de téléphone enregistré.',
           403,
@@ -109,7 +125,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      filleul = data;
+      filleul = best.row;
     }
 
     if (!filleul) {
@@ -119,10 +135,10 @@ export async function POST(request: NextRequest) {
     // Récupère toujours l'attribution ACTIVE en direct depuis la base de données
     const { data: activeAssignment } = await supabase
       .from('assignments')
-      .select('id, parrain_id')
+      .select('id, parrain_id, parrain_phone_raw, parrain_phone_normalized')
       .eq('filleul_id', filleul.id)
       .eq('status', 'ACTIVE')
-      .maybeSingle<{ id: string; parrain_id: string }>();
+      .maybeSingle<Pick<Assignment, 'id' | 'parrain_id' | 'parrain_phone_raw' | 'parrain_phone_normalized'>>();
 
     if (!activeAssignment) {
       throw new AppError(
@@ -132,20 +148,44 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: parrain } = await supabase
-      .from('participants')
-      .select('*')
-      .eq('id', activeAssignment.parrain_id)
-      .maybeSingle<Participant>();
+    let parrain: Participant | null = null;
+    if (activeAssignment.parrain_id) {
+      const { data: parrainRow } = await supabase
+        .from('participants')
+        .select('*')
+        .eq('id', activeAssignment.parrain_id)
+        .maybeSingle<Participant>();
+      parrain = parrainRow ?? null;
+    }
 
-    if (!parrain) {
-      throw new AppError('Parrain attribué introuvable.', 404, 'PARRAIN_NOT_FOUND');
+    const fallbackPhone =
+      activeAssignment.parrain_phone_raw ||
+      parrain?.phone_raw ||
+      parrain?.phone ||
+      activeAssignment.parrain_phone_normalized ||
+      null;
+
+    if (!parrain && !fallbackPhone) {
+      throw new AppError('Informations du parrain attribué introuvables.', 404, 'PARRAIN_NOT_FOUND');
     }
 
     const settings = await getPlatformSettings();
     const { bytes, fileName } = await generateAttestationPdf({
       filleul,
-      parrain,
+      parrain: parrain
+        ? {
+            ...parrain,
+            phone_raw: activeAssignment.parrain_phone_raw || parrain.phone_raw || parrain.phone,
+          }
+        : {
+            full_name: null,
+            phone: fallbackPhone,
+            phone_raw: fallbackPhone,
+            filiere: null,
+            niveau: null,
+            sexe: null,
+            formation: null,
+          },
       settings,
       locale: parsed.locale,
     });

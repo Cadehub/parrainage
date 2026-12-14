@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, Shield, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { OfficialLogos } from '@/components/brand/OfficialLogos';
 import { LanguageSwitcher } from '@/components/brand/LanguageSwitcher';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -20,7 +20,6 @@ export function PublicHeader() {
     { href: '/', label: dict.nav.home },
     { href: '/recherche', label: dict.nav.search },
     { href: '/attestation', label: dict.nav.attestation },
-    { href: '/a-propos', label: dict.nav.about },
   ];
 
   const isActive = (href: string) =>
@@ -36,19 +35,22 @@ export function PublicHeader() {
       </a>
       {/* Fine institutional top bar */}
       <div className="h-1 w-full bg-bordeaux-institutional" aria-hidden="true" />
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3.5 sm:gap-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="flex items-center gap-3 focus-visible:rounded-control"
+          className="flex min-w-0 items-center gap-2 focus-visible:rounded-control sm:gap-3"
           onClick={() => setMobileOpen(false)}
         >
           <OfficialLogos size="sm" />
-          <div className="hidden sm:block">
-            <p className="text-sm font-semibold leading-tight text-bordeaux-primary">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold leading-tight text-bordeaux-primary sm:text-sm">
               {dict.common.brandShort}
             </p>
-            <p className="text-xs leading-tight text-ink-secondary">
+            <p className="hidden truncate text-xs leading-tight text-ink-secondary sm:block">
               {dict.common.academicYearLabel} {settings.academic_year}
+            </p>
+            <p className="truncate font-mono text-[10px] leading-tight text-ink-secondary sm:hidden">
+              {settings.academic_year}
             </p>
           </div>
         </Link>
@@ -74,13 +76,6 @@ export function PublicHeader() {
         {/* Right actions */}
         <div className="hidden items-center gap-3 md:flex">
           <LanguageSwitcher />
-          <Link
-            href="/admin/login"
-            className="inline-flex items-center gap-1.5 rounded-control px-3 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-secondary hover:text-bordeaux-primary"
-          >
-            <Shield className="h-3.5 w-3.5" strokeWidth={1.6} />
-            <span>{dict.nav.admin}</span>
-          </Link>
         </div>
 
         {/* Mobile controls */}
@@ -121,15 +116,6 @@ export function PublicHeader() {
                 {item.label}
               </Link>
             ))}
-            <div className="my-2 border-t border-surface-border" />
-            <Link
-              href="/admin/login"
-              onClick={() => setMobileOpen(false)}
-              className="inline-flex items-center gap-2 rounded-control px-3.5 py-2.5 text-sm font-medium text-ink-secondary hover:bg-surface-secondary hover:text-bordeaux-primary"
-            >
-              <Shield className="h-4 w-4" strokeWidth={1.6} />
-              <span>{dict.nav.admin}</span>
-            </Link>
           </nav>
         </div>
       )}

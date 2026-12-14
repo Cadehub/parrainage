@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
+  AlertTriangle,
   ArrowUpDown,
   Download,
   Eye,
@@ -18,6 +19,8 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { formatParrainIdentifier } from '@/lib/normalization';
+import { cn } from '@/lib/utils';
 
 interface ParticipantsResponse {
   items: Participant[];
@@ -34,7 +37,7 @@ const EMPTY_FORM = {
   role: 'FILLEUL' as ParticipantRole,
   filiere: '',
   niveau: '',
-  langue: 'FR' as ParticipantLangue,
+  langue: 'FR' as '' | ParticipantLangue,
   sexe: '' as '' | ParticipantSexe,
   formation: '',
   salle: '',
@@ -42,7 +45,7 @@ const EMPTY_FORM = {
 };
 
 export default function AdminParticipantsPage() {
-  const { dict, t } = useLanguage();
+  const { dict, locale, t } = useLanguage();
   const [data, setData] = useState<ParticipantsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -50,6 +53,9 @@ export default function AdminParticipantsPage() {
   const [filiere, setFiliere] = useState('');
   const [niveau, setNiveau] = useState('');
   const [langue, setLangue] = useState('');
+  const [missingFilter, setMissingFilter] = useState<
+    '' | 'missing_name' | 'missing_phone' | 'missing_name_or_phone' | 'missing_any'
+  >('');
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
@@ -72,6 +78,10 @@ export default function AdminParticipantsPage() {
       if (filiere) params.set('filiere', filiere);
       if (niveau) params.set('niveau', niveau);
       if (langue) params.set('langue', langue);
+      if (missingFilter === 'missing_any') params.set('missingInfo', '1');
+      if (missingFilter === 'missing_name') params.set('missingName', '1');
+      if (missingFilter === 'missing_phone') params.set('missingPhone', '1');
+      if (missingFilter === 'missing_name_or_phone') params.set('missingNameOrPhone', '1');
 
       const res = await fetch(`/api/admin/participants?${params.toString()}`);
       const json = await res.json().catch(() => null);
@@ -85,7 +95,19 @@ export default function AdminParticipantsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortOrder, search, role, filiere, niveau, langue, dict.admin.loadError, dict.search.networkErrorDesc]);
+  }, [
+    page,
+    sortBy,
+    sortOrder,
+    search,
+    role,
+    filiere,
+    niveau,
+    langue,
+    missingFilter,
+    dict.admin.loadError,
+    dict.search.networkErrorDesc,
+  ]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -112,11 +134,16 @@ export default function AdminParticipantsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...form,
+          full_name: form.full_name.trim() || null,
+          phone: form.phone.trim() || null,
+          role: form.role,
+          filiere: form.filiere.trim() || null,
+          niveau: form.niveau.trim() || null,
+          langue: form.langue || null,
           sexe: form.sexe || null,
-          formation: form.formation || null,
-          salle: form.salle || null,
-          external_ref: form.external_ref || null,
+          formation: form.formation.trim() || null,
+          salle: form.salle.trim() || null,
+          external_ref: form.external_ref.trim() || null,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -145,8 +172,28 @@ export default function AdminParticipantsPage() {
           <p className="mt-3 text-sm text-ink-secondary">{dict.admin.participantsSubtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMissingFilter((v) =>
+                v === 'missing_name_or_phone' ? '' : 'missing_name_or_phone'
+              );
+              setPage(1);
+            }}
+            className={cn(
+              'inline-flex h-10 items-center gap-1.5 rounded-control border px-3.5 text-xs font-medium transition-colors',
+              missingFilter !== ''
+                ? 'border-bordeaux-primary bg-bordeaux-primary text-white'
+                : 'border-surface-border bg-white text-ink hover:bg-surface-secondary'
+            )}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <span>Sans nom / numéro</span>
+          </button>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a
             href="/api/admin/export/csv"
+            download
             className="inline-flex h-10 items-center gap-2 rounded-control border border-surface-border bg-white px-4 text-xs font-medium text-ink hover:bg-surface-secondary"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -160,7 +207,7 @@ export default function AdminParticipantsPage() {
       </div>
 
       {/* Filters */}
-      <div className="mt-6 grid gap-3 rounded-card border border-surface-border bg-white p-4 shadow-subtle sm:grid-cols-2 lg:grid-cols-6">
+      <div className="mt-6 grid gap-3 rounded-card border border-surface-border bg-white p-4 shadow-subtle sm:grid-cols-2 lg:grid-cols-7">
         <div className="relative sm:col-span-2">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
@@ -202,11 +249,35 @@ export default function AdminParticipantsPage() {
           className="h-10"
         >
           <option value="">{dict.admin.filterAllFilieres}</option>
+          <option value="__MISSING__">{dict.admin.missingFiliereBadge}</option>
           {(data?.facets.filieres ?? []).map((f) => (
             <option key={f} value={f}>
               {f}
             </option>
           ))}
+        </Select>
+
+        <Select
+          value={missingFilter}
+          onChange={(e) => {
+            setMissingFilter(
+              e.target.value as
+                | ''
+                | 'missing_name'
+                | 'missing_phone'
+                | 'missing_name_or_phone'
+                | 'missing_any'
+            );
+            setPage(1);
+          }}
+          aria-label="Filtrer par données manquantes"
+          className="h-10"
+        >
+          <option value="">Données : Toutes</option>
+          <option value="missing_name">Sans nom</option>
+          <option value="missing_phone">Sans numéro de téléphone</option>
+          <option value="missing_name_or_phone">Sans nom ou numéro</option>
+          <option value="missing_any">Toute anomalie</option>
         </Select>
 
         <Select
@@ -241,9 +312,62 @@ export default function AdminParticipantsPage() {
         </Select>
       </div>
 
-      {/* Table */}
+      {/* Table + Mobile Cards */}
       <div className="mt-6 overflow-hidden rounded-panel border border-surface-border bg-white shadow-subtle">
-        <div className="overflow-x-auto">
+        {/* Mobile Cards */}
+        <div className="divide-y divide-surface-border md:hidden">
+          {loading ? (
+            <div className="space-y-3 p-4">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : !data?.items?.length ? (
+            <p className="px-4 py-12 text-center text-sm text-ink-secondary">
+              {dict.admin.participantsEmpty}
+            </p>
+          ) : (
+            data.items.map((p) => {
+              const displayName =
+                p.role === 'PARRAIN' && !p.full_name
+                  ? formatParrainIdentifier(p, p.phone_raw, locale).displayTitle
+                  : p.full_name;
+              return (
+                <div key={p.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-ink">{displayName ?? '—'}</p>
+                      <p className="mt-0.5 font-mono text-xs tabular-nums text-ink-secondary">
+                        {p.phone ?? p.phone_raw ?? dict.admin.missingPhoneBadge}
+                      </p>
+                    </div>
+                    <Badge variant={p.role === 'PARRAIN' ? 'gold' : 'bordeaux'} className="shrink-0">
+                      {p.role === 'PARRAIN' ? dict.common.roleParrain : dict.common.roleFilleul}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
+                    {p.filiere && <Badge variant="neutral">{p.filiere}</Badge>}
+                    {p.niveau && <Badge variant="neutral">Niv. {p.niveau}</Badge>}
+                    {p.langue && <Badge variant="neutral">{p.langue}</Badge>}
+                    {!p.full_name && <Badge variant="neutral">{dict.admin.missingNameBadge}</Badge>}
+                    {p.is_ambiguous && <Badge variant="gold">{dict.admin.matchingAmbiguousBadge}</Badge>}
+                  </div>
+                  <div className="pt-1">
+                    <Link
+                      href={`/admin/participants/${p.id}`}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-control border border-surface-border px-3 py-2 text-xs font-medium text-bordeaux-primary hover:bg-bordeaux-light"
+                    >
+                      <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
+                      <span>{dict.common.edit}</span>
+                    </Link>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-surface-border bg-surface-subtle text-xs text-ink-secondary">
               <tr>
@@ -308,39 +432,56 @@ export default function AdminParticipantsPage() {
                   </td>
                 </tr>
               ) : (
-                data.items.map((p) => (
-                  <tr key={p.id} className="hover:bg-surface-subtle/60">
-                    <td className="px-5 py-3.5 font-medium text-ink">{p.full_name}</td>
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs tabular-nums text-ink-secondary">
-                      {p.phone}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <Badge variant={p.role === 'PARRAIN' ? 'gold' : 'bordeaux'}>
-                        {p.role === 'PARRAIN' ? dict.common.roleParrain : dict.common.roleFilleul}
-                      </Badge>
-                    </td>
-                    <td className="px-5 py-3.5 text-ink-secondary">{p.filiere}</td>
-                    <td className="px-5 py-3.5 text-ink-secondary">{p.niveau}</td>
-                    <td className="px-5 py-3.5">
-                      <Badge variant="neutral">{p.langue}</Badge>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <Link
-                        href={`/admin/participants/${p.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-control border border-surface-border px-3 py-1.5 text-xs font-medium text-bordeaux-primary hover:bg-bordeaux-light"
-                      >
-                        <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
-                        <span>{dict.common.edit}</span>
-                      </Link>
-                    </td>
-                  </tr>
-                ))
+                data.items.map((p) => {
+                  const displayName =
+                    p.role === 'PARRAIN' && !p.full_name
+                      ? formatParrainIdentifier(p, p.phone_raw, locale).displayTitle
+                      : p.full_name;
+                  return (
+                    <tr key={p.id} className="hover:bg-surface-subtle/60">
+                      <td className="px-5 py-3.5 font-medium text-ink">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{displayName ?? '—'}</span>
+                          {!p.full_name && (
+                            <Badge variant="neutral">{dict.admin.missingNameBadge}</Badge>
+                          )}
+                          {p.is_ambiguous && (
+                            <Badge variant="gold">{dict.admin.matchingAmbiguousBadge}</Badge>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs tabular-nums text-ink-secondary">
+                        {p.phone ?? p.phone_raw ?? (
+                          <Badge variant="neutral">{dict.admin.missingPhoneBadge}</Badge>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <Badge variant={p.role === 'PARRAIN' ? 'gold' : 'bordeaux'}>
+                          {p.role === 'PARRAIN' ? dict.common.roleParrain : dict.common.roleFilleul}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 text-ink-secondary">{p.filiere ?? '—'}</td>
+                      <td className="px-5 py-3.5 text-ink-secondary">{p.niveau ?? '—'}</td>
+                      <td className="px-5 py-3.5">
+                        {p.langue ? <Badge variant="neutral">{p.langue}</Badge> : '—'}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <Link
+                          href={`/admin/participants/${p.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-control border border-surface-border px-3 py-1.5 text-xs font-medium text-bordeaux-primary hover:bg-bordeaux-light"
+                        >
+                          <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          <span>{dict.common.edit}</span>
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Pagination */}
         {data && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-surface-border px-5 py-3.5 text-xs text-ink-secondary">
             <span>{t(dict.common.totalCount, { count: data.total })}</span>
@@ -376,23 +517,22 @@ export default function AdminParticipantsPage() {
         title={dict.admin.addParticipant}
       >
         <form onSubmit={handleCreate} className="space-y-4">
+          <p className="text-xs text-ink-secondary">{dict.admin.identityHintNote}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-ink">{dict.admin.colFullName} *</label>
+              <label className="block text-xs font-medium text-ink">{dict.admin.colFullName}</label>
               <Input
                 value={form.full_name}
                 onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                required
                 className="mt-1"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink">{dict.admin.colPhone} *</label>
+              <label className="block text-xs font-medium text-ink">{dict.admin.colPhone}</label>
               <Input
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="+237 6XX XX XX XX"
-                required
                 className="mt-1"
               />
             </div>
@@ -408,32 +548,31 @@ export default function AdminParticipantsPage() {
               </Select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink">{dict.admin.colFiliere} *</label>
+              <label className="block text-xs font-medium text-ink">{dict.admin.colFiliere}</label>
               <Input
                 value={form.filiere}
                 onChange={(e) => setForm({ ...form, filiere: e.target.value })}
-                placeholder="GL, ASR, GRT, DS, IA..."
-                required
+                placeholder="GI, GRT, GL, ASR..."
                 className="mt-1"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink">{dict.admin.colNiveau} *</label>
+              <label className="block text-xs font-medium text-ink">{dict.admin.colNiveau}</label>
               <Input
                 value={form.niveau}
                 onChange={(e) => setForm({ ...form, niveau: e.target.value })}
                 placeholder={dict.admin.niveauPlaceholder}
-                required
                 className="mt-1"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink">{dict.admin.colLangue} *</label>
+              <label className="block text-xs font-medium text-ink">{dict.admin.colLangue}</label>
               <Select
                 value={form.langue}
-                onChange={(e) => setForm({ ...form, langue: e.target.value as ParticipantLangue })}
+                onChange={(e) => setForm({ ...form, langue: e.target.value as '' | ParticipantLangue })}
                 className="mt-1"
               >
+                <option value="">{dict.common.notProvided}</option>
                 <option value="FR">{dict.common.langFr}</option>
                 <option value="EN">{dict.common.langEn}</option>
               </Select>
@@ -459,7 +598,7 @@ export default function AdminParticipantsPage() {
               <Input
                 value={form.formation}
                 onChange={(e) => setForm({ ...form, formation: e.target.value })}
-                placeholder="FI1, FI2, FA..."
+                placeholder="FI, FA..."
                 className="mt-1"
               />
             </div>
@@ -489,7 +628,10 @@ export default function AdminParticipantsPage() {
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               {dict.common.cancel}
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button
+              type="submit"
+              disabled={saving || (!form.full_name.trim() && !form.phone.trim())}
+            >
               {saving ? dict.common.saving : dict.common.save}
             </Button>
           </div>

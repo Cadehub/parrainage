@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { PublicStats } from '@/types/database';
 import { isSupabaseServiceConfigured } from '@/lib/supabase/config';
 import { createServiceSupabaseClient } from '@/lib/supabase/admin';
+import { isPublicAttributionPublished } from '@/lib/public-visibility';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,10 +21,11 @@ export async function GET() {
   try {
     const supabase = createServiceSupabaseClient();
 
-    const [parrainsRes, filleulsRes, assignmentsRes] = await Promise.all([
+    const [parrainsRes, filleulsRes, assignmentsRes, published] = await Promise.all([
       supabase.from('participants').select('id', { count: 'exact', head: true }).eq('role', 'PARRAIN'),
       supabase.from('participants').select('id', { count: 'exact', head: true }).eq('role', 'FILLEUL'),
       supabase.from('assignments').select('id', { count: 'exact', head: true }).eq('status', 'ACTIVE'),
+      isPublicAttributionPublished(supabase),
     ]);
 
     if (parrainsRes.error || filleulsRes.error || assignmentsRes.error) {
@@ -32,7 +34,7 @@ export async function GET() {
 
     const total_parrains = parrainsRes.count ?? 0;
     const total_filleuls = filleulsRes.count ?? 0;
-    const total_assignments = assignmentsRes.count ?? 0;
+    const total_assignments = published ? (assignmentsRes.count ?? 0) : 0;
 
     const payload: PublicStats = {
       configured: true,

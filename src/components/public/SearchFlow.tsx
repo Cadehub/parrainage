@@ -116,12 +116,12 @@ export function SearchFlow({ role }: { role: ParticipantRole }) {
       </div>
 
       {/* Search card */}
-      <div className="mt-8 rounded-panel border border-surface-border bg-white p-6 shadow-elevated sm:p-8">
+      <div className="mt-6 rounded-panel border border-surface-border bg-white p-4 shadow-elevated sm:mt-8 sm:p-8">
         {/* Mode selector */}
         <div
           role="tablist"
           aria-label={dict.nav.search}
-          className="grid grid-cols-2 gap-2 rounded-control bg-surface-secondary p-1"
+          className="grid grid-cols-2 gap-1.5 rounded-control bg-surface-secondary p-1 sm:gap-2"
         >
           <button
             type="button"
@@ -132,14 +132,14 @@ export function SearchFlow({ role }: { role: ParticipantRole }) {
               setState({ kind: 'idle' });
             }}
             className={cn(
-              'inline-flex items-center justify-center gap-2 rounded-[6px] px-3 py-2.5 text-sm font-medium transition-colors',
+              'inline-flex items-center justify-center gap-1.5 rounded-[6px] px-2 py-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-3 sm:text-sm',
               mode === 'name'
                 ? 'bg-bordeaux-primary text-white shadow-subtle'
                 : 'text-ink-secondary hover:text-bordeaux-primary'
             )}
           >
-            <User className="h-4 w-4" strokeWidth={1.6} />
-            <span>{dict.search.modeName}</span>
+            <User className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+            <span className="truncate">{dict.search.modeName}</span>
           </button>
           <button
             type="button"
@@ -150,14 +150,14 @@ export function SearchFlow({ role }: { role: ParticipantRole }) {
               setState({ kind: 'idle' });
             }}
             className={cn(
-              'inline-flex items-center justify-center gap-2 rounded-[6px] px-3 py-2.5 text-sm font-medium transition-colors',
+              'inline-flex items-center justify-center gap-1.5 rounded-[6px] px-2 py-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-3 sm:text-sm',
               mode === 'phone'
                 ? 'bg-bordeaux-primary text-white shadow-subtle'
                 : 'text-ink-secondary hover:text-bordeaux-primary'
             )}
           >
-            <Phone className="h-4 w-4" strokeWidth={1.6} />
-            <span>{dict.search.modePhone}</span>
+            <Phone className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+            <span className="truncate">{dict.search.modePhone}</span>
           </button>
         </div>
 
@@ -242,10 +242,12 @@ export function SearchFlow({ role }: { role: ParticipantRole }) {
                   <div>
                     <p className="font-medium text-ink">{cand.full_name}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
-                      <Badge variant="neutral">{cand.filiere}</Badge>
-                      <Badge variant="neutral">{cand.niveau}</Badge>
-                      <Badge variant="neutral">{cand.langue}</Badge>
-                      <span className="font-mono tabular-nums">{cand.masked_phone}</span>
+                      {cand.filiere && <Badge variant="neutral">{cand.filiere}</Badge>}
+                      {cand.niveau && <Badge variant="neutral">{cand.niveau}</Badge>}
+                      {cand.langue && <Badge variant="neutral">{cand.langue}</Badge>}
+                      {cand.masked_phone && (
+                        <span className="font-mono tabular-nums">{cand.masked_phone}</span>
+                      )}
                     </div>
                   </div>
                   <Link

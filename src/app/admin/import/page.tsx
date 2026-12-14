@@ -223,8 +223,10 @@ export default function AdminImportPage() {
           </h1>
           <p className="mt-3 text-sm text-ink-secondary">{dict.admin.importSubtitle}</p>
         </div>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a
           href="/api/admin/export/csv"
+          download
           className="inline-flex h-10 items-center gap-2 rounded-control border border-surface-border bg-white px-4 text-xs font-medium text-ink hover:bg-surface-secondary"
         >
           <Download className="h-3.5 w-3.5" strokeWidth={1.6} />

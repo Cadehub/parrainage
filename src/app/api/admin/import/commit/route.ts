@@ -9,7 +9,7 @@ import { csvColumnMappingSchema } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_CSV_BYTES = 10 * 1024 * 1024;
+const MAX_CSV_BYTES = 20 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
   try {
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     const existingByRef = new Map<string, Pick<Participant, 'id' | 'role' | 'full_name'>>();
 
     for (const row of existingRows) {
-      existingByPhone.set(row.normalized_phone, row);
+      if (row.normalized_phone) existingByPhone.set(row.normalized_phone, row);
       if (row.external_ref) existingByRef.set(row.external_ref.toLowerCase(), row);
     }
 

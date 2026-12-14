@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Participant } from '@/types/database';
 import { requireAdmin } from '@/lib/auth';
+import { canonicalizeFiliereForDb } from '@/lib/campaign-rules';
 import { AppError, handleApiError } from '@/lib/errors';
 import {
   looksLikePhoneQuery,
@@ -9,7 +10,7 @@ import {
   sanitizePostgrestFilterValue,
 } from '@/lib/normalization';
 import { createServiceSupabaseClient, fetchAllRows } from '@/lib/supabase/admin';
-import { participantCreateSchema } from '@/lib/validation';
+import { normalizePhoneForStorage, participantCreateSchema } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,10 @@ export async function GET(request: NextRequest) {
     const filiere = searchParams.get('filiere') ?? '';
     const niveau = searchParams.get('niveau') ?? '';
     const langue = searchParams.get('langue') ?? '';
+    const missingInfo = searchParams.get('missingInfo') === '1';
+    const missingName = searchParams.get('missingName') === '1';
+    const missingPhone = searchParams.get('missingPhone') === '1';
+    const missingNameOrPhone = searchParams.get('missingNameOrPhone') === '1';
     const sortBy = ALLOWED_SORT_COLUMNS.has(searchParams.get('sortBy') ?? '')
       ? (searchParams.get('sortBy') as string)
       : 'created_at';
@@ -50,7 +55,9 @@ export async function GET(request: NextRequest) {
     if (role === 'PARRAIN' || role === 'FILLEUL') {
       query = query.eq('role', role);
     }
-    if (filiere) {
+    if (filiere === '__MISSING__') {
+      query = query.is('filiere', null);
+    } else if (filiere) {
       query = query.eq('filiere', filiere);
     }
     if (niveau) {
@@ -59,25 +66,41 @@ export async function GET(request: NextRequest) {
     if (langue === 'FR' || langue === 'EN') {
       query = query.eq('langue', langue);
     }
+    if (missingInfo) {
+      query = query.or('full_name.is.null,phone.is.null,filiere.is.null,is_ambiguous.eq.true');
+    }
+    if (missingName) {
+      query = query.is('full_name', null);
+    }
+    if (missingPhone) {
+      query = query.is('phone', null);
+    }
+    if (missingNameOrPhone) {
+      query = query.or('full_name.is.null,phone.is.null');
+    }
 
     if (search) {
       if (looksLikePhoneQuery(search)) {
         const phoneRes = normalizePhone(search);
-        const digits = search.replace(/\D/g, '');
+        const digits = sanitizePostgrestFilterValue(search.replace(/\D/g, ''));
         if (phoneRes.valid && phoneRes.normalized) {
-          query = query.eq('normalized_phone', phoneRes.normalized);
+          query = query.or(
+            `normalized_phone.eq.${phoneRes.normalized},secondary_normalized_phones.cs.{${phoneRes.normalized}}`
+          );
         } else if (digits) {
-          query = query.ilike('normalized_phone', `%${digits}%`);
+          query = query.or(`normalized_phone.ilike.%${digits}%,phone_raw.ilike.%${digits}%`);
         }
       } else {
         const norm = sanitizePostgrestFilterValue(normalizeName(search));
         const safeRaw = sanitizePostgrestFilterValue(search);
         if (norm && safeRaw) {
-          query = query.or(`normalized_name.ilike.%${norm}%,normalized_phone.ilike.%${safeRaw}%`);
+          query = query.or(
+            `normalized_name.ilike.%${norm}%,normalized_phone.ilike.%${safeRaw}%,phone_raw.ilike.%${safeRaw}%`
+          );
         } else if (norm) {
           query = query.ilike('normalized_name', `%${norm}%`);
         } else if (safeRaw) {
-          query = query.ilike('normalized_phone', `%${safeRaw}%`);
+          query = query.or(`normalized_phone.ilike.%${safeRaw}%,phone_raw.ilike.%${safeRaw}%`);
         }
       }
     }
@@ -91,19 +114,22 @@ export async function GET(request: NextRequest) {
       throw new AppError('Erreur lors du chargement des participants.', 500, 'DB_ERROR');
     }
 
-    // Récupère les valeurs distinctes de filtres (filières & niveaux existants) sur toute la table
     const facets = await fetchAllRows<{ filiere: string | null; niveau: string | null }>(
-      (from, to) =>
+      (fFrom, fTo) =>
         supabase
           .from('participants')
           .select('filiere, niveau')
           .order('id', { ascending: true })
-          .range(from, to),
+          .range(fFrom, fTo),
       { errorMessage: 'Erreur lors du chargement des filtres participants.' }
     );
 
-    const filieres = Array.from(new Set(facets.map((f) => f.filiere).filter((v): v is string => Boolean(v)))).sort();
-    const niveaux = Array.from(new Set(facets.map((f) => f.niveau).filter((v): v is string => Boolean(v)))).sort();
+    const filieres = Array.from(
+      new Set(facets.map((f) => f.filiere).filter((v): v is string => Boolean(v)))
+    ).sort();
+    const niveaux = Array.from(
+      new Set(facets.map((f) => f.niveau).filter((v): v is string => Boolean(v)))
+    ).sort();
 
     return NextResponse.json({
       items: (data ?? []) as Participant[],
@@ -124,28 +150,51 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = participantCreateSchema.parse(body);
 
-    const phoneRes = normalizePhone(parsed.phone);
-    if (!phoneRes.valid || !phoneRes.normalized || !phoneRes.display) {
-      throw new AppError(phoneRes.reason ?? 'Numéro de téléphone invalide.', 400, 'INVALID_PHONE');
-    }
-
+    const phoneStored = normalizePhoneForStorage(parsed.phone);
     const supabase = createServiceSupabaseClient();
 
     const insertPayload = {
       external_ref: parsed.external_ref || null,
-      full_name: parsed.full_name,
-      normalized_name: normalizeName(parsed.full_name),
-      phone: phoneRes.display,
-      normalized_phone: phoneRes.normalized,
+      full_name: parsed.full_name || null,
+      normalized_name: parsed.full_name ? normalizeName(parsed.full_name) : null,
+      phone: phoneStored.phone,
+      phone_raw: phoneStored.phone_raw,
+      normalized_phone: phoneStored.normalized_phone,
+      secondary_normalized_phones: phoneStored.secondary_normalized_phones,
       role: parsed.role,
-      filiere: parsed.filiere,
-      niveau: parsed.niveau,
-      langue: parsed.langue,
+      filiere: canonicalizeFiliereForDb(parsed.filiere),
+      niveau: parsed.niveau || null,
+      langue: parsed.langue ?? null,
       sexe: parsed.sexe ?? null,
       formation: parsed.formation || null,
       salle: parsed.salle || null,
       notes: parsed.notes || null,
+      is_ambiguous: parsed.is_ambiguous ?? false,
+      ambiguity_note: parsed.ambiguity_note || null,
     };
+
+    if (insertPayload.normalized_name || insertPayload.normalized_phone) {
+      const dupConds: string[] = [];
+      if (insertPayload.normalized_name) {
+        dupConds.push(`normalized_name.eq.${sanitizePostgrestFilterValue(insertPayload.normalized_name)}`);
+      }
+      if (insertPayload.normalized_phone) {
+        dupConds.push(`normalized_phone.eq.${sanitizePostgrestFilterValue(insertPayload.normalized_phone)}`);
+      }
+      const { data: dupCheck } = await supabase
+        .from('participants')
+        .select('id, full_name, normalized_phone')
+        .or(dupConds.join(','))
+        .limit(1);
+      const firstDup = dupCheck?.[0];
+      if (firstDup) {
+        throw new AppError(
+          `Un participant existe déjà avec ce nom ou ce numéro (${firstDup.full_name ?? firstDup.normalized_phone}).`,
+          409,
+          'DUPLICATE_PARTICIPANT'
+        );
+      }
+    }
 
     const { data, error } = await supabase
       .from('participants')
@@ -156,12 +205,28 @@ export async function POST(request: NextRequest) {
     if (error) {
       if (error.code === '23505') {
         throw new AppError(
-          'Un participant avec ce numéro de téléphone ou cette référence externe existe déjà.',
+          'Un participant existe déjà avec ce nom, ce numéro de téléphone ou ce matricule.',
           409,
           'DUPLICATE_PARTICIPANT'
         );
       }
       throw new AppError('Impossible de créer ce participant.', 500, 'DB_ERROR');
+    }
+
+    if (data.normalized_phone) {
+      await supabase.from('whatsapp_consents').upsert(
+        {
+          participant_id: data.id,
+          phone_e164: data.normalized_phone,
+          status: 'GRANTED',
+          category: 'OFFICIAL_SPONSORSHIP',
+          consent_source: 'ADMIN_OFFICIALLY_ENROLLED',
+          consented_at: new Date().toISOString(),
+          policy_version: 'v1-2026',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'participant_id' }
+      );
     }
 
     await supabase.from('audit_logs').insert({

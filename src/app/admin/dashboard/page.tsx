@@ -51,18 +51,23 @@ export default function AdminDashboardPage() {
         const assignJson = await assignRes.json().catch(() => null);
         const rows = (assignJson?.activeAssignments ?? []) as Array<{
           filleul_id: string;
-          filleul?: { full_name?: string };
-          parrain?: { full_name?: string };
+          parrain_phone_raw?: string | null;
+          filleul?: { full_name?: string | null };
+          parrain?: { full_name?: string | null; phone?: string | null; phone_raw?: string | null } | null;
         }>;
         setAssignedOptions(
           rows
-            .filter((r) => r.filleul?.full_name && r.parrain?.full_name)
+            .filter((r) => Boolean(r.filleul?.full_name))
             .slice(0, 50)
-            .map((r) => ({
-              filleulId: r.filleul_id,
-              filleulName: r.filleul!.full_name!,
-              parrainName: r.parrain!.full_name!,
-            }))
+            .map((r) => {
+              const pName = r.parrain?.full_name?.trim();
+              const pPhone = r.parrain_phone_raw || r.parrain?.phone_raw || r.parrain?.phone || '';
+              return {
+                filleulId: r.filleul_id,
+                filleulName: r.filleul!.full_name!,
+                parrainName: pName || (pPhone ? `Parrain : ${pPhone}` : 'Parrain'),
+              };
+            })
         );
       }
     } catch {
@@ -117,7 +122,7 @@ export default function AdminDashboardPage() {
       )}
 
       {/* KPIs Grid — 100% live from PostgreSQL */}
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:gap-4 lg:grid-cols-5">
         {loading
           ? Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="rounded-card border border-surface-border bg-white p-5">
@@ -204,36 +209,56 @@ export default function AdminDashboardPage() {
             {dict.admin.recentOpsEmpty}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-surface-border bg-surface-subtle text-xs text-ink-secondary">
-                <tr>
-                  <th className="px-6 py-3 font-medium">{dict.admin.colDate}</th>
-                  <th className="px-6 py-3 font-medium">{dict.admin.colAction}</th>
-                  <th className="px-6 py-3 font-medium">{dict.admin.colEntity}</th>
-                  <th className="px-6 py-3 font-medium">{dict.admin.colAdmin}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border">
-                {data.recentLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-surface-subtle/60">
-                    <td className="whitespace-nowrap px-6 py-3.5 font-mono text-xs tabular-nums text-ink-secondary">
+          <>
+            <div className="divide-y divide-surface-border md:hidden">
+              {data.recentLogs.map((log) => (
+                <div key={log.id} className="space-y-1.5 px-4 py-3.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="bordeaux">{log.action}</Badge>
+                    <span className="font-mono text-[11px] tabular-nums text-ink-secondary">
                       {formatDateTime(log.created_at, locale)}
-                    </td>
-                    <td className="px-6 py-3.5">
-                      <Badge variant="bordeaux">{log.action}</Badge>
-                    </td>
-                    <td className="px-6 py-3.5 text-ink-secondary">
-                      {entityLabels[log.entity_type] ?? log.entity_type}
-                    </td>
-                    <td className="px-6 py-3.5 text-ink">
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary">
+                    <span>{entityLabels[log.entity_type] ?? log.entity_type}</span>
+                    <span className="font-medium text-ink">
                       {log.admin?.full_name ?? dict.admin.systemActor}
-                    </td>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-surface-border bg-surface-subtle text-xs text-ink-secondary">
+                  <tr>
+                    <th className="px-6 py-3 font-medium">{dict.admin.colDate}</th>
+                    <th className="px-6 py-3 font-medium">{dict.admin.colAction}</th>
+                    <th className="px-6 py-3 font-medium">{dict.admin.colEntity}</th>
+                    <th className="px-6 py-3 font-medium">{dict.admin.colAdmin}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-surface-border">
+                  {data.recentLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-surface-subtle/60">
+                      <td className="whitespace-nowrap px-6 py-3.5 font-mono text-xs tabular-nums text-ink-secondary">
+                        {formatDateTime(log.created_at, locale)}
+                      </td>
+                      <td className="px-6 py-3.5">
+                        <Badge variant="bordeaux">{log.action}</Badge>
+                      </td>
+                      <td className="px-6 py-3.5 text-ink-secondary">
+                        {entityLabels[log.entity_type] ?? log.entity_type}
+                      </td>
+                      <td className="px-6 py-3.5 text-ink">
+                        {log.admin?.full_name ?? dict.admin.systemActor}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </AdminShell>

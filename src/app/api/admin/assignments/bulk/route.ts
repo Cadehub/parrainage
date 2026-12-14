@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
   try {
     const admin = await requireAdmin('EDITOR');
     const body = await request.json();
-    const { filleul_ids, parrain_id, overwrite_existing } = bulkAssignSchema.parse(body);
+    const { filleul_ids, parrain_id, overwrite_existing, reason } = bulkAssignSchema.parse(body);
 
     const supabase = createServiceSupabaseClient();
 
@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
       p_parrain_id: parrain_id,
       p_admin_id: admin.id,
       p_overwrite: overwrite_existing,
+      p_reason: reason ?? null,
     });
 
     if (error) {

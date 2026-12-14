@@ -13,7 +13,6 @@ import {
   Users,
 } from 'lucide-react';
 import type { PlatformSettings, PublicStats } from '@/types/database';
-import { ConnectionLattice } from '@/components/brand/ConnectionLattice';
 import { OfficialLogos } from '@/components/brand/OfficialLogos';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useSettings } from '@/components/providers/SettingsProvider';
@@ -21,10 +20,10 @@ import { useSettings } from '@/components/providers/SettingsProvider';
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function HomeView({
-  stats,
+  stats: _stats,
   settings: initialSettings,
 }: {
-  stats: PublicStats;
+  stats?: PublicStats;
   settings?: PlatformSettings;
 }) {
   const { dict, locale } = useLanguage();
@@ -42,27 +41,20 @@ export function HomeView({
           HERO SECTION — Immersive Institutional Editorial Split
       ====================================================================== */}
       <section className="relative overflow-hidden border-b border-surface-border bg-white">
-        {/* Subtle institutional corner rules */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 hidden w-[44%] bg-surface-secondary/75 lg:block"
-        />
-
-        <div className="relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
-          <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Left column: Headline + Subtitle + 2 Pathway Cards */}
+        <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+          <div className="max-w-3xl">
+            {/* Headline + Subtitle + 2 Pathway Cards */}
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, ease: EASE }}
-              className="lg:col-span-7"
             >
               <div className="inline-flex items-center gap-2.5 rounded-control border border-bordeaux-primary/15 bg-bordeaux-light/60 px-3 py-1.5 text-xs font-medium text-bordeaux-primary">
                 <span className="h-1.5 w-1.5 rounded-full bg-gold-dark" aria-hidden="true" />
                 <span>{dict.home.eyebrow}</span>
               </div>
 
-              <h1 className="signature-rule mt-5 font-serif text-4xl font-medium tracking-tight text-ink sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
+              <h1 className="signature-rule mt-4 font-serif text-3xl font-medium tracking-tight text-ink sm:mt-5 sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
                 {dict.home.heroTitle}
               </h1>
 
@@ -137,46 +129,6 @@ export function HomeView({
                   <FileCheck2 className="h-4 w-4 text-gold-dark" strokeWidth={1.6} />
                   <span>{dict.home.quickAttestationLink}</span>
                 </Link>
-              </div>
-            </motion.div>
-
-            {/* Right column: Institutional Visual Moment — Academic Connection Lattice & Crest */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.12, ease: EASE }}
-              className="lg:col-span-5"
-            >
-              <div className="relative rounded-panel border border-surface-border bg-white p-6 shadow-elevated">
-                {/* Fine double border echo of the official Club GI certificate */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-2.5 rounded-[12px] border border-gold/40"
-                />
-
-                <div className="relative z-10 flex items-center justify-between border-b border-surface-border pb-4">
-                  <OfficialLogos size="sm" />
-                  <span className="rounded-md bg-bordeaux-light px-2.5 py-1 font-mono text-xs font-medium text-bordeaux-primary">
-                    {settings.seal_label} • {settings.academic_year}
-                  </span>
-                </div>
-
-                <div className="relative z-10 my-3">
-                  <ConnectionLattice className="h-auto w-full" />
-                </div>
-
-                <div className="relative z-10 grid grid-cols-2 gap-3 border-t border-surface-border pt-4 text-xs">
-                  <div className="rounded-control bg-surface-secondary px-3 py-2.5">
-                    <span className="block font-medium text-bordeaux-primary">GL • ASR • GRT</span>
-                    <span className="text-ink-secondary">DS • IA — IUT Douala</span>
-                  </div>
-                  <div className="rounded-control bg-bordeaux-tint px-3 py-2.5">
-                    <span className="block font-medium text-bordeaux-primary">
-                      {dict.nav.attestation} PDF
-                    </span>
-                    <span className="text-ink-secondary">{settings.attestation_city}</span>
-                  </div>
-                </div>
               </div>
             </motion.div>
           </div>
@@ -295,63 +247,6 @@ export function HomeView({
       </section>
 
       {/* =====================================================================
-          REAL DATA STATISTICS (ONLY WHEN REAL DATA EXISTS — NEVER FAKE NUMBERS)
-      ====================================================================== */}
-      <section className="border-b border-surface-border bg-bordeaux-tint py-14 sm:py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          {stats.has_data ? (
-            <div>
-              <h2 className="font-serif text-2xl font-medium text-bordeaux-primary">
-                {dict.home.statsTitle}
-              </h2>
-              <div className="mt-6 grid gap-5 sm:grid-cols-3">
-                <div className="rounded-card border border-bordeaux-primary/15 bg-white p-6 shadow-subtle">
-                  <p className="text-sm text-ink-secondary">{dict.home.statsParrains}</p>
-                  <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-bordeaux-primary">
-                    {stats.total_parrains}
-                  </p>
-                </div>
-                <div className="rounded-card border border-bordeaux-primary/15 bg-white p-6 shadow-subtle">
-                  <p className="text-sm text-ink-secondary">{dict.home.statsFilleuls}</p>
-                  <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-bordeaux-primary">
-                    {stats.total_filleuls}
-                  </p>
-                </div>
-                <div className="rounded-card border border-gold/40 bg-white p-6 shadow-subtle">
-                  <p className="text-sm text-ink-secondary">{dict.home.statsAssignments}</p>
-                  <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-gold-dark">
-                    {stats.total_assignments}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-start justify-between gap-4 rounded-card border border-bordeaux-primary/15 bg-white p-6 shadow-subtle sm:flex-row sm:items-center">
-              <div className="flex items-start gap-4">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-bordeaux-light text-bordeaux-primary">
-                  <ShieldCheck className="h-5 w-5" strokeWidth={1.6} />
-                </span>
-                <div>
-                  <h2 className="font-serif text-xl font-medium text-ink">
-                    {dict.home.statsPendingTitle}
-                  </h2>
-                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-secondary">
-                    {dict.home.statsPendingDesc}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/a-propos"
-                className="shrink-0 rounded-control border border-bordeaux-primary/25 px-4 py-2 text-sm font-medium text-bordeaux-primary transition-colors hover:bg-bordeaux-light"
-              >
-                {dict.home.institutionalLearnMore}
-              </Link>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* =====================================================================
           INSTITUTIONAL SECTION WITH OFFICIAL LOGOS
       ====================================================================== */}
       <section className="bg-white py-16 sm:py-20">
@@ -377,12 +272,6 @@ export function HomeView({
                 >
                   <span>{dict.nav.search}</span>
                   <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
-                </Link>
-                <Link
-                  href="/a-propos"
-                  className="inline-flex items-center gap-2 rounded-control border border-surface-border bg-white px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface-secondary"
-                >
-                  <span>{dict.home.institutionalLearnMore}</span>
                 </Link>
               </div>
             </div>

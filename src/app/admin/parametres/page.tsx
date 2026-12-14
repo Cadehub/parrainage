@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { RefreshCw, Save } from 'lucide-react';
 import type { ParticipantLangue, PlatformSettings } from '@/types/database';
 import { AdminShell } from '@/components/admin/AdminShell';
+import { AdminUsersManager } from '@/components/admin/AdminUsersManager';
 import { OfficialLogos } from '@/components/brand/OfficialLogos';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -438,6 +439,8 @@ export default function AdminSettingsPage() {
           </div>
         </form>
       )}
+
+      <AdminUsersManager />
     </AdminShell>
   );
 }

@@ -9,7 +9,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       ref={ref}
       type={type}
       className={cn(
-        'flex h-11 w-full rounded-control border border-surface-border bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus-visible:border-bordeaux-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bordeaux-primary/15 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:opacity-60',
+        'flex h-11 w-full rounded-control border border-surface-border bg-white px-3.5 py-2 text-base text-ink placeholder:text-ink-muted transition-colors duration-150 focus-visible:border-bordeaux-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bordeaux-primary/15 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:opacity-60 sm:text-sm',
         className
       )}
       {...props}
@@ -25,7 +25,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     <select
       ref={ref}
       className={cn(
-        'flex h-11 w-full rounded-control border border-surface-border bg-white px-3.5 py-2 text-sm text-ink transition-colors duration-150 focus-visible:border-bordeaux-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bordeaux-primary/15 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:opacity-60',
+        'flex h-11 w-full rounded-control border border-surface-border bg-white px-3.5 py-2 text-base text-ink transition-colors duration-150 focus-visible:border-bordeaux-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bordeaux-primary/15 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:opacity-60 sm:text-sm',
         className
       )}
       {...props}
@@ -41,7 +41,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     <textarea
       ref={ref}
       className={cn(
-        'flex min-h-[88px] w-full rounded-control border border-surface-border bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus-visible:border-bordeaux-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bordeaux-primary/15 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:opacity-60',
+        'flex min-h-[88px] w-full rounded-control border border-surface-border bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted transition-colors duration-150 focus-visible:border-bordeaux-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bordeaux-primary/15 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:opacity-60 sm:text-sm',
         className
       )}
       {...props}

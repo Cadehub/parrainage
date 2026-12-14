@@ -63,3 +63,16 @@ export function safeDecodeURIComponent(value: string): string {
     return value;
   }
 }
+
+export function buildWhatsAppUrl(
+  phone: string | null | undefined,
+  message: string
+): string | null {
+  if (!phone) return null;
+  let digits = phone.replace(/\D/g, '');
+  if (!digits || digits.length < 8) return null;
+  if (digits.length === 9 && digits.startsWith('6')) {
+    digits = `237${digits}`;
+  }
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}

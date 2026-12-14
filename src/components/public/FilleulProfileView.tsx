@@ -9,7 +9,9 @@ import {
   ArrowLeft,
   Clock,
   Download,
+  ExternalLink,
   GraduationCap,
+  MessageCircle,
   Phone,
   ShieldAlert,
   UserCheck,
@@ -20,7 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OfficialLogos } from '@/components/brand/OfficialLogos';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { formatDate } from '@/lib/utils';
+import { formatParrainIdentifier } from '@/lib/normalization';
+import { buildWhatsAppUrl, formatDate } from '@/lib/utils';
 
 export function FilleulProfileView({ token }: { token: string }) {
   const { dict, locale } = useLanguage();
@@ -149,6 +152,21 @@ export function FilleulProfileView({ token }: { token: string }) {
       ? dict.profile.assignedMarraine
       : dict.profile.assignedParrain;
 
+  const parrainIdentity = profile.parrain
+    ? formatParrainIdentifier(profile.parrain, profile.parrain.phone_raw, locale)
+    : null;
+
+  const hasFilleulDetails = Boolean(
+    profile.filiere || profile.niveau || profile.formation || profile.salle
+  );
+
+  const hasParrainExtraDetails = Boolean(
+    profile.parrain &&
+      (profile.parrain.filiere ||
+        profile.parrain.niveau ||
+        (parrainIdentity?.hasName && parrainIdentity.contactPhone))
+  );
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -162,7 +180,6 @@ export function FilleulProfileView({ token }: { token: string }) {
         <OfficialLogos size="sm" />
       </div>
 
-      {/* Filleul & Parrain Connected Reveal */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -170,43 +187,53 @@ export function FilleulProfileView({ token }: { token: string }) {
         className="mt-8 space-y-6"
       >
         {/* Filleul Card */}
-        <section className="rounded-panel border border-surface-border bg-white p-6 shadow-subtle sm:p-8">
+        <section className="rounded-panel border border-surface-border bg-white p-4 shadow-subtle sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Badge variant="bordeaux">
               <GraduationCap className="h-3.5 w-3.5" strokeWidth={1.6} />
               <span>{dict.profile.filleulBadge}</span>
             </Badge>
-            <Badge variant="neutral">
-              {profile.langue === 'EN' ? dict.common.langEn : dict.common.langFr}
-            </Badge>
+            {profile.langue && (
+              <Badge variant="neutral">
+                {profile.langue === 'EN' ? dict.common.langEn : dict.common.langFr}
+              </Badge>
+            )}
           </div>
 
-          <h1 className="signature-rule mt-4 font-serif text-3xl font-medium text-ink sm:text-4xl">
-            {profile.full_name}
-          </h1>
+          {profile.full_name && (
+            <h1 className="signature-rule mt-4 font-serif text-2xl font-medium text-ink sm:text-4xl">
+              {profile.full_name}
+            </h1>
+          )}
 
-          <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-surface-border pt-5 sm:grid-cols-4">
-            <div>
-              <dt className="text-xs text-ink-secondary">{dict.profile.filiere}</dt>
-              <dd className="mt-1 text-sm font-medium text-ink">{profile.filiere}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-ink-secondary">{dict.profile.niveau}</dt>
-              <dd className="mt-1 text-sm font-medium text-ink">{profile.niveau}</dd>
-            </div>
-            {profile.formation && (
-              <div>
-                <dt className="text-xs text-ink-secondary">{dict.profile.formation}</dt>
-                <dd className="mt-1 text-sm font-medium text-ink">{profile.formation}</dd>
-              </div>
-            )}
-            {profile.salle && (
-              <div>
-                <dt className="text-xs text-ink-secondary">{dict.profile.salle}</dt>
-                <dd className="mt-1 text-sm font-medium text-ink">{profile.salle}</dd>
-              </div>
-            )}
-          </dl>
+          {hasFilleulDetails && (
+            <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-surface-border pt-5 sm:grid-cols-4">
+              {profile.filiere && (
+                <div>
+                  <dt className="text-xs text-ink-secondary">{dict.profile.filiere}</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{profile.filiere}</dd>
+                </div>
+              )}
+              {profile.niveau && (
+                <div>
+                  <dt className="text-xs text-ink-secondary">{dict.profile.niveau}</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{profile.niveau}</dd>
+                </div>
+              )}
+              {profile.formation && (
+                <div>
+                  <dt className="text-xs text-ink-secondary">{dict.profile.formation}</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{profile.formation}</dd>
+                </div>
+              )}
+              {profile.salle && (
+                <div>
+                  <dt className="text-xs text-ink-secondary">{dict.profile.salle}</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{profile.salle}</dd>
+                </div>
+              )}
+            </dl>
+          )}
         </section>
 
         {/* Graphical Mentorship Link Representation */}
@@ -221,7 +248,7 @@ export function FilleulProfileView({ token }: { token: string }) {
         </div>
 
         {/* Parrain Attribution Card OR Empty Pending State */}
-        {profile.has_assignment && profile.parrain ? (
+        {profile.has_assignment && profile.parrain && parrainIdentity ? (
           <motion.section
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -245,33 +272,42 @@ export function FilleulProfileView({ token }: { token: string }) {
                 )}
               </div>
 
+              {/* Cas 1 : nom du parrain • Cas 2 : "Parrain : 699123456" */}
               <h2 className="mt-4 font-serif text-3xl font-medium text-bordeaux-institutional">
-                {profile.parrain.full_name}
+                {parrainIdentity.displayTitle}
               </h2>
 
-              <dl className="mt-5 grid gap-4 border-t border-bordeaux-primary/15 pt-5 sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-ink-secondary">{dict.profile.filiere}</dt>
-                  <dd className="mt-1 text-sm font-medium text-ink">
-                    {profile.parrain.filiere}
-                    {profile.parrain.formation ? ` (${profile.parrain.formation})` : ''}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-secondary">{dict.profile.niveau}</dt>
-                  <dd className="mt-1 text-sm font-medium text-ink">{profile.parrain.niveau}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-secondary">{dict.profile.whatsapp}</dt>
-                  <dd className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm font-medium tabular-nums text-bordeaux-primary">
-                    <Phone className="h-3.5 w-3.5" strokeWidth={1.6} />
-                    <span>{profile.parrain.phone}</span>
-                  </dd>
-                </div>
-              </dl>
+              {hasParrainExtraDetails && (
+                <dl className="mt-5 grid gap-4 border-t border-bordeaux-primary/15 pt-5 sm:grid-cols-3">
+                  {profile.parrain.filiere && (
+                    <div>
+                      <dt className="text-xs text-ink-secondary">{dict.profile.filiere}</dt>
+                      <dd className="mt-1 text-sm font-medium text-ink">
+                        {profile.parrain.filiere}
+                        {profile.parrain.formation ? ` (${profile.parrain.formation})` : ''}
+                      </dd>
+                    </div>
+                  )}
+                  {profile.parrain.niveau && (
+                    <div>
+                      <dt className="text-xs text-ink-secondary">{dict.profile.niveau}</dt>
+                      <dd className="mt-1 text-sm font-medium text-ink">{profile.parrain.niveau}</dd>
+                    </div>
+                  )}
+                  {parrainIdentity.hasName && parrainIdentity.contactPhone && (
+                    <div>
+                      <dt className="text-xs text-ink-secondary">{dict.profile.whatsapp}</dt>
+                      <dd className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm font-medium tabular-nums text-bordeaux-primary">
+                        <Phone className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        <span>{parrainIdentity.contactPhone}</span>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
 
-              {/* Attestation Download Button — STRICTLY FOR FILLEULS, direct from DB/CSV */}
-              <div className="mt-7 border-t border-bordeaux-primary/15 pt-6">
+              {/* Attestation Download & WhatsApp Contact Buttons */}
+              <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-bordeaux-primary/15 pt-6">
                 <Button
                   type="button"
                   size="lg"
@@ -286,6 +322,32 @@ export function FilleulProfileView({ token }: { token: string }) {
                       : dict.profile.downloadAttestation}
                   </span>
                 </Button>
+
+                {(() => {
+                  const rawPhone = parrainIdentity.contactPhone ?? profile.parrain.phone;
+                  const waMessage =
+                    locale === 'EN'
+                      ? `Hello ${parrainIdentity.displayTitle}, I am ${profile.full_name ?? 'your mentee'}, your mentee from the Computer Engineering Department (Club GI - IUT Douala). Glad to connect with you!`
+                      : `Bonjour ${parrainIdentity.displayTitle}, je suis ${profile.full_name ?? 'votre filleul(e)'}, votre filleul(e) du Département Génie Informatique (Club GI - IUT de Douala). Ravi(e) de faire votre connaissance !`;
+                  const waUrl = buildWhatsAppUrl(rawPhone, waMessage);
+                  if (!waUrl) return null;
+                  return (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-emerald-600 px-5 text-sm font-medium text-white shadow-subtle transition-colors hover:bg-emerald-700 sm:w-auto"
+                    >
+                      <MessageCircle className="h-4 w-4" strokeWidth={1.75} />
+                      <span>
+                        {locale === 'EN'
+                          ? 'Contact my mentor on WhatsApp'
+                          : 'Contacter mon parrain sur WhatsApp'}
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  );
+                })()}
               </div>
             </div>
           </motion.section>
@@ -297,10 +359,18 @@ export function FilleulProfileView({ token }: { token: string }) {
               </span>
               <div>
                 <h2 className="font-serif text-xl font-medium text-ink">
-                  {dict.profile.noAssignmentTitle}
+                  {profile.publication_pending
+                    ? locale === 'EN'
+                      ? 'Assignments pending final validation'
+                      : 'Attributions en cours de validation'
+                    : dict.profile.noAssignmentTitle}
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                  {dict.profile.noAssignmentDesc}
+                  {profile.publication_pending
+                    ? locale === 'EN'
+                      ? 'Official mentorship assignments are currently hidden until final campaign validation by the administration.'
+                      : 'Aucune attribution n’est encore affichée sur le site public tant que l’administration n’a pas validé la fin de campagne.'
+                    : dict.profile.noAssignmentDesc}
                 </p>
               </div>
             </div>

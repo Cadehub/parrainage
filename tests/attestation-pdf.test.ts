@@ -5,6 +5,7 @@ import {
   buildFilleulAcademicLine,
   buildParrainDetailsLine,
   generateAttestationPdf,
+  resolveParrainPdfDisplay,
   sanitizePdfText,
 } from '@/lib/attestation-pdf';
 
@@ -147,6 +148,63 @@ describe('Moteur de génération PDF officiel (Attestation de Parrainage)', () =
     // Un PDF sans logos pèse ~2 Ko ; avec les deux PNG officiels de repli il dépasse largement 20 Ko
     expect(result.bytes.byteLength).toBeGreaterThan(20_000);
     const reloaded = await PDFDocument.load(result.bytes);
+    expect(reloaded.getPageCount()).toBe(1);
+  });
+
+  it('applique strictement le Cas 2 (parrain sans nom ou nom corrompu) : affiche uniquement "Parrain : <numéro>" sans "Inconnu" ni doublon', async () => {
+    const displayFr = resolveParrainPdfDisplay(
+      {
+        full_name: null,
+        phone: null,
+        phone_raw: '699123456',
+        filiere: null,
+        niveau: null,
+        sexe: null,
+        formation: null,
+      },
+      'FR'
+    );
+
+    expect(displayFr.hasName).toBe(false);
+    expect(displayFr.mainIdentificationLine).toBe('Parrain : 699123456');
+    expect(displayFr.secondaryDetailsLine).toBe('');
+    expect(displayFr.shouldMaskTemplateDetailsRow).toBe(true);
+    expect(displayFr.mainIdentificationLine).not.toMatch(/inconnu|renseigné|null|undefined/i);
+
+    const displayCorruptedEn = resolveParrainPdfDisplay(
+      {
+        full_name: '?????????? ????????',
+        phone: null,
+        phone_raw: '689303431',
+        filiere: 'GI2',
+        niveau: null,
+      },
+      'EN'
+    );
+    expect(displayCorruptedEn.hasName).toBe(false);
+    expect(displayCorruptedEn.mainIdentificationLine).toBe('Mentor : 689303431');
+    expect(displayCorruptedEn.secondaryDetailsLine).toBe('Track : GI2');
+    expect(displayCorruptedEn.secondaryDetailsLine).not.toContain('689303431');
+
+    // Génère le véritable PDF A4 paysage pour un parrain non identifié (Cas 2)
+    const pdfCase2 = await generateAttestationPdf({
+      filleul: {
+        full_name: 'ATANGANA JEAN',
+        filiere: 'GI1',
+        niveau: 'Niveau 1',
+        langue: 'FR',
+      },
+      parrain: {
+        full_name: null,
+        phone: null,
+        phone_raw: '699123456',
+      },
+      locale: 'FR',
+    });
+
+    expect(pdfCase2.fileName).toBe('Attestation_Parrainage_ATANGANA_JEAN.pdf');
+    expect(pdfCase2.bytes.byteLength).toBeGreaterThan(20_000);
+    const reloaded = await PDFDocument.load(pdfCase2.bytes);
     expect(reloaded.getPageCount()).toBe(1);
   });
 });

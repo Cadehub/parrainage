@@ -1,7 +1,12 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from 'pdf-lib';
-import type { Participant, ParticipantLangue, PlatformSettings } from '@/types/database';
+import type {
+  ParticipantLangue,
+  ParticipantSexe,
+  PlatformSettings,
+} from '@/types/database';
+import { formatParrainIdentifier, isUsableHumanName } from '@/lib/normalization';
 import {
   DEFAULT_LOGO_GI_URL,
   DEFAULT_LOGO_IUT_URL,
@@ -9,15 +14,28 @@ import {
 } from '@/lib/platform-defaults';
 import { sanitizeFilenameSegment } from '@/lib/utils';
 
+export interface AttestationPdfFilleulInput {
+  full_name: string | null;
+  filiere?: string | null;
+  niveau?: string | null;
+  formation?: string | null;
+  salle?: string | null;
+  langue?: ParticipantLangue | null;
+}
+
+export interface AttestationPdfParrainInput {
+  full_name?: string | null;
+  phone?: string | null;
+  phone_raw?: string | null;
+  filiere?: string | null;
+  niveau?: string | null;
+  sexe?: ParticipantSexe | null;
+  formation?: string | null;
+}
+
 export interface AttestationPdfInput {
-  filleul: Pick<
-    Participant,
-    'full_name' | 'filiere' | 'niveau' | 'formation' | 'salle' | 'langue'
-  >;
-  parrain: Pick<
-    Participant,
-    'full_name' | 'phone' | 'filiere' | 'niveau' | 'sexe' | 'formation'
-  >;
+  filleul: AttestationPdfFilleulInput;
+  parrain: AttestationPdfParrainInput;
   settings?: PlatformSettings;
   locale?: ParticipantLangue;
 }
@@ -38,7 +56,8 @@ const COLOR_INK_VALUE = rgb(34 / 255, 34 / 255, 34 / 255); // #222222
  * Nettoie les caractères hors WinAnsi (Latin-1 + extensions Windows-1252) afin que
  * les polices standards PDF ne lèvent jamais d'erreur d'encodage sur un nom étudiant.
  */
-export function sanitizePdfText(text: string): string {
+export function sanitizePdfText(text: string | null | undefined): string {
+  if (!text || typeof text !== 'string') return '';
   return text
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
@@ -118,10 +137,6 @@ async function embedLogoImage(pdfDoc: PDFDocument, bytes: Uint8Array): Promise<P
   return null;
 }
 
-/**
- * Charge et intègre un logo local dans le PDF avec repli garanti vers le logo
- * officiel intégré si le chemin configuré est distant (`https://`), introuvable ou invalide.
- */
 async function loadAndEmbedLogoWithFallback(
   pdfDoc: PDFDocument,
   configuredPath: string | null | undefined,
@@ -170,12 +185,14 @@ export function buildFilleulAcademicLine(
  */
 export function buildParrainDetailsLine(
   parrain: AttestationPdfInput['parrain'],
-  locale: ParticipantLangue
+  locale: ParticipantLangue,
+  options?: { omitPhone?: boolean }
 ): string {
   const parts: string[] = [];
-  if (parrain.phone?.trim()) {
+  const phoneVal = parrain.phone?.trim() || parrain.phone_raw?.trim() || '';
+  if (!options?.omitPhone && phoneVal) {
     const waLabel = locale === 'EN' ? 'WhatsApp Contact' : 'Contact WhatsApp';
-    parts.push(`${waLabel} : ${parrain.phone.trim()}`);
+    parts.push(`${waLabel} : ${phoneVal}`);
   }
   if (parrain.filiere?.trim()) {
     const extra = parrain.formation?.trim() || parrain.niveau?.trim();
@@ -188,29 +205,91 @@ export function buildParrainDetailsLine(
 }
 
 /**
- * Construit la ligne d'informations du parrain fidèle aux libellés du modèle PDF officiel :
- * `Contact WhatsApp : ...   •   Filière : ...   •   Formation : ...`
+ * Résout exactement les deux lignes d'identification du parrain sur l'attestation PDF :
+ * - Cas 1 (nom disponible) : nom centré dans l'encadré bordeaux + ligne détails en dessous.
+ * - Cas 2 (nom indisponible / corrompu) : "Parrain : <numéro>" centré dans l'encadré bordeaux,
+ *   sans jamais afficher "Nom non renseigné", "Inconnu", "null", "undefined" ni doublonner le numéro.
  */
-function buildTemplateParrainLine(parrain: AttestationPdfInput['parrain']): string {
-  const parts: string[] = [];
-  if (parrain.phone?.trim()) {
-    parts.push(`Contact WhatsApp : ${parrain.phone.trim()}`);
+export function resolveParrainPdfDisplay(
+  parrain: AttestationPdfInput['parrain'],
+  locale: ParticipantLangue = 'FR'
+): {
+  hasName: boolean;
+  mainIdentificationLine: string;
+  secondaryDetailsLine: string;
+  shouldMaskTemplateDetailsRow: boolean;
+} {
+  const hasAnyParrainInput = Boolean(
+    (parrain.full_name && parrain.full_name.trim()) ||
+      (parrain.phone && parrain.phone.trim()) ||
+      (parrain.phone_raw && parrain.phone_raw.trim()) ||
+      (parrain.filiere && parrain.filiere.trim()) ||
+      (parrain.formation && parrain.formation.trim()) ||
+      (parrain.niveau && parrain.niveau.trim())
+  );
+
+  // Modèle officiel vierge (aucune donnée fournie)
+  if (!hasAnyParrainInput) {
+    return {
+      hasName: false,
+      mainIdentificationLine: '',
+      secondaryDetailsLine: '',
+      shouldMaskTemplateDetailsRow: false,
+    };
   }
+
+  const formatted = formatParrainIdentifier(parrain, parrain.phone_raw, locale);
+
+  if (formatted.hasName) {
+    const parts: string[] = [];
+    const phoneVal = parrain.phone?.trim() || parrain.phone_raw?.trim() || '';
+    if (phoneVal) {
+      parts.push(
+        `${locale === 'EN' ? 'WhatsApp Contact' : 'Contact WhatsApp'} : ${phoneVal}`
+      );
+    }
+    if (parrain.filiere?.trim()) {
+      parts.push(`${locale === 'EN' ? 'Track' : 'Filière'} : ${parrain.filiere.trim()}`);
+    }
+    const formationOrLevel = parrain.formation?.trim() || parrain.niveau?.trim();
+    if (formationOrLevel) {
+      parts.push(`${locale === 'EN' ? 'Program' : 'Formation'} : ${formationOrLevel}`);
+    }
+
+    return {
+      hasName: true,
+      mainIdentificationLine: formatted.displayTitle,
+      secondaryDetailsLine: parts.join('     •     '),
+      shouldMaskTemplateDetailsRow: true,
+    };
+  }
+
+  // Cas 2 : nom du parrain indisponible -> affiche uniquement "Parrain : <numéro>" au centre de l'encadré
+  const nonPhoneAcademicParts: string[] = [];
   if (parrain.filiere?.trim()) {
-    parts.push(`Filière : ${parrain.filiere.trim()}`);
+    nonPhoneAcademicParts.push(
+      `${locale === 'EN' ? 'Track' : 'Filière'} : ${parrain.filiere.trim()}`
+    );
   }
   const formationOrLevel = parrain.formation?.trim() || parrain.niveau?.trim();
   if (formationOrLevel) {
-    parts.push(`Formation : ${formationOrLevel}`);
+    nonPhoneAcademicParts.push(
+      `${locale === 'EN' ? 'Program' : 'Formation'} : ${formationOrLevel}`
+    );
   }
-  return parts.join('     •     ');
+
+  return {
+    hasName: false,
+    mainIdentificationLine: formatted.displayTitle,
+    secondaryDetailsLine: nonPhoneAcademicParts.join('     •     '),
+    shouldMaskTemplateDetailsRow: true,
+  };
 }
 
 /**
  * Génère l'attestation officielle de parrainage directement à partir du modèle PDF
- * officiel (`public/templates/attestation_template.pdf`) en y injectant :
- * - les deux logos officiels (IUT de Douala & Département Génie Informatique),
- * - toutes les informations du filleul et du parrain issues de la base/CSV.
+ * officiel (`public/templates/attestation_template.pdf`) en conservant tous ses éléments
+ * graphiques (logos IUT & GI, encadrement bordeaux/or, filigrane, sceau Club GI).
  */
 export async function generateAttestationPdf(
   input: AttestationPdfInput
@@ -225,10 +304,18 @@ export async function generateAttestationPdf(
     );
   }
 
+  const filleulDisplayName = isUsableHumanName(input.filleul.full_name)
+    ? input.filleul.full_name.trim()
+    : '';
+
   const pdfDoc = await PDFDocument.load(templateBytes);
   pdfDoc.setTitle(
     sanitizePdfText(
-      `${locale === 'EN' ? 'Mentorship Certificate' : 'Attestation de Parrainage'} — ${input.filleul.full_name}`
+      filleulDisplayName
+        ? `${locale === 'EN' ? 'Mentorship Certificate' : 'Attestation de Parrainage'} — ${filleulDisplayName}`
+        : locale === 'EN'
+          ? 'Mentorship Certificate'
+          : 'Attestation de Parrainage'
     )
   );
   pdfDoc.setAuthor(sanitizePdfText(settings.department_header_fr));
@@ -278,21 +365,21 @@ export async function generateAttestationPdf(
   }
 
   // 2. Nom complet du filleul — centré au-dessus de la ligne dorée (y = 307.28 pt)
-  drawCenteredTextAtPt(
-    page,
-    pageW,
-    serifBold,
-    input.filleul.full_name,
-    318,
-    26,
-    COLOR_INK_DARK,
-    450,
-    13
-  );
+  if (filleulDisplayName) {
+    drawCenteredTextAtPt(
+      page,
+      pageW,
+      serifBold,
+      filleulDisplayName,
+      318,
+      26,
+      COLOR_INK_DARK,
+      450,
+      13
+    );
+  }
 
-  // 3. Champs académiques du filleul alignés exactement dans les espaces du modèle :
-  //    Ligne du modèle à x = 270.8609, y = 280.2756 (Helvetica 12 pt) :
-  //    "Filière :                         Formation :                         Salle :"
+  // 3. Champs académiques du filleul alignés dans les espaces du modèle (y = 280.28 pt)
   const filleulRowY = 280.28;
   const baseLabelX = 270.8609;
   const prefixFiliere = 'Filière :';
@@ -312,7 +399,7 @@ export async function generateAttestationPdf(
   const formationMaxW = Math.max(40, salleLabelStartX - formationValX - 6);
   const salleMaxW = Math.max(60, pageW - 68 - salleValX);
 
-  const filleulFiliereVal = sanitizePdfText(input.filleul.filiere || '');
+  const filleulFiliereVal = sanitizePdfText(input.filleul.filiere);
   if (filleulFiliereVal) {
     const size = fitFontSize(sansBold, filleulFiliereVal, 11.5, filiereMaxW, 8);
     page.drawText(filleulFiliereVal, {
@@ -338,7 +425,7 @@ export async function generateAttestationPdf(
     });
   }
 
-  const filleulSalleVal = sanitizePdfText(input.filleul.salle || '');
+  const filleulSalleVal = sanitizePdfText(input.filleul.salle);
   if (filleulSalleVal) {
     const size = fitFontSize(sansBold, filleulSalleVal, 11.5, salleMaxW, 8);
     page.drawText(filleulSalleVal, {
@@ -350,25 +437,24 @@ export async function generateAttestationPdf(
     });
   }
 
-  // 4. Nom complet du parrain / de la marraine — centré dans l'encadré bordeaux au-dessus
-  //    de la ligne dorée interne (y = 200.28 pt, plafond encadré y = 237.28 pt)
-  drawCenteredTextAtPt(
-    page,
-    pageW,
-    serifBold,
-    input.parrain.full_name,
-    208.5,
-    22,
-    COLOR_BORDEAUX,
-    475,
-    13
-  );
+  // 4. Identification du parrain dans l'encadré bordeaux (Cas 1 : Nom • Cas 2 : "Parrain : <numéro>")
+  const parrainDisplay = resolveParrainPdfDisplay(input.parrain, locale);
+  if (parrainDisplay.mainIdentificationLine) {
+    drawCenteredTextAtPt(
+      page,
+      pageW,
+      serifBold,
+      parrainDisplay.mainIdentificationLine,
+      208.5,
+      parrainDisplay.hasName ? 22 : 20.5,
+      COLOR_BORDEAUX,
+      485,
+      12
+    );
+  }
 
-  // 5. Contact WhatsApp, Filière & Formation du parrain (y = 153.28 pt, zone fond blanc pur
-  //    hors filigrane) : masque proprement les libellés vides pour éviter tout chevauchement
-  //    avec les numéros internationaux (+237 6XX XX XX XX) et redessine la ligne centrée.
-  const parrainLine = buildTemplateParrainLine(input.parrain);
-  if (parrainLine) {
+  // 5. Ligne secondaire sous l'encadré bordeaux (masque proprement les libellés pré-imprimés vides)
+  if (parrainDisplay.shouldMaskTemplateDetailsRow || filleulDisplayName) {
     page.drawRectangle({
       x: 70,
       y: 145,
@@ -376,21 +462,23 @@ export async function generateAttestationPdf(
       height: 22,
       color: COLOR_WHITE,
     });
-    drawCenteredTextAtPt(
-      page,
-      pageW,
-      sansBold,
-      parrainLine,
-      153.28,
-      12,
-      COLOR_INK_DARK,
-      680,
-      9
-    );
+    if (parrainDisplay.secondaryDetailsLine) {
+      drawCenteredTextAtPt(
+        page,
+        pageW,
+        sansBold,
+        parrainDisplay.secondaryDetailsLine,
+        153.28,
+        12,
+        COLOR_INK_DARK,
+        680,
+        9
+      );
+    }
   }
 
   const bytes = await pdfDoc.save();
-  const cleanName = sanitizeFilenameSegment(input.filleul.full_name);
+  const cleanName = sanitizeFilenameSegment(filleulDisplayName || 'Etudiant');
   const fileName = `Attestation_Parrainage_${cleanName}.pdf`;
 
   return { bytes, fileName };

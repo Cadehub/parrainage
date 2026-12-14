@@ -6,12 +6,15 @@ import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   ArrowLeftRight,
+  Download,
   ExternalLink,
   FileCheck2,
   History,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
+  MessageCircle,
   Settings,
   Upload,
   Users,
@@ -24,12 +27,61 @@ import { Badge } from '@/components/ui/badge';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { cn } from '@/lib/utils';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { dict } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsStandalone(standalone);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin/' }).catch(() => {});
+    }
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  async function handleInstallApp() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+        toast.success('Application Admin installée.');
+      }
+      return;
+    }
+    toast.info(
+      'Sur Chrome/Edge : cliquez sur l’icône d’installation dans la barre d’adresse. Sur iPhone/iPad : Partager → Sur l’écran d’accueil.'
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -37,7 +89,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       .then((res) => {
         if (res.status === 401 || res.status === 403) {
           if (active) {
-            router.replace('/admin/login?reason=unauthorized');
+            router.replace('/');
           }
           return null;
         }
@@ -52,20 +104,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
-  const navLinks = [
-    { href: '/admin/dashboard', label: dict.admin.navDashboard, icon: LayoutDashboard },
-    { href: '/admin/participants', label: dict.admin.navParticipants, icon: Users },
-    { href: '/admin/attributions', label: dict.admin.navAttributions, icon: ArrowLeftRight },
-    { href: '/admin/import', label: dict.admin.navImport, icon: Upload },
-    { href: '/admin/attestations', label: dict.admin.navAttestations, icon: FileCheck2 },
-    { href: '/admin/historique', label: dict.admin.navHistory, icon: History },
-    { href: '/admin/parametres', label: dict.admin.navSettings, icon: Settings },
-  ];
+  const navLinks =
+    admin?.role === 'EDITOR'
+      ? [
+          { href: '/admin/dashboard', label: dict.admin.navDashboard, icon: LayoutDashboard },
+          { href: '/admin/participants', label: dict.admin.navParticipants, icon: Users },
+        ]
+      : [
+          { href: '/admin/dashboard', label: dict.admin.navDashboard, icon: LayoutDashboard },
+          { href: '/admin/campagne', label: 'Campagne de choix', icon: ListChecks },
+          { href: '/admin/whatsapp', label: 'Campagnes WhatsApp', icon: MessageCircle },
+          { href: '/admin/participants', label: dict.admin.navParticipants, icon: Users },
+          { href: '/admin/attributions', label: dict.admin.navAttributions, icon: ArrowLeftRight },
+          { href: '/admin/import', label: dict.admin.navImport, icon: Upload },
+          { href: '/admin/attestations', label: dict.admin.navAttestations, icon: FileCheck2 },
+          { href: '/admin/historique', label: dict.admin.navHistory, icon: History },
+          { href: '/admin/parametres', label: dict.admin.navSettings, icon: Settings },
+        ];
 
   async function handleLogout() {
     await fetch('/api/admin/auth/logout', { method: 'POST' });
     toast.success(dict.admin.logout);
-    router.push('/admin/login');
+    router.push('/');
     router.refresh();
   }
 
@@ -161,22 +221,36 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Wrapper */}
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-surface-border bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-surface-border bg-white/95 px-3.5 backdrop-blur-sm sm:gap-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label={dict.nav.menuOpen}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-surface-border text-ink hover:bg-surface-secondary lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-surface-border text-ink hover:bg-surface-secondary lg:hidden"
             >
               <Menu className="h-5 w-5" strokeWidth={1.6} />
             </button>
+            <span className="truncate text-xs font-semibold text-bordeaux-primary sm:hidden">
+              {dict.common.brandShort}
+            </span>
             <span className="hidden text-xs font-medium text-ink-secondary sm:inline">
               {dict.common.departmentFull}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {!isStandalone && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                aria-label="Télécharger l’application"
+                className="inline-flex h-9 items-center gap-1.5 rounded-control border border-bordeaux-primary/30 bg-bordeaux-tint px-2.5 py-1.5 text-xs font-medium text-bordeaux-primary transition-colors hover:border-bordeaux-primary hover:bg-bordeaux-light sm:px-3"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+                <span className="hidden sm:inline">Télécharger l’app</span>
+              </button>
+            )}
             <LanguageSwitcher />
             {admin && (
               <div className="hidden items-center gap-2.5 border-l border-surface-border pl-3 sm:flex">
@@ -190,7 +264,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="main-content" className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <main id="main-content" className="mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8">
           {children}
         </main>
       </div>

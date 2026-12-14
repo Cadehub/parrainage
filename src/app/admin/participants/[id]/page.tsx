@@ -13,17 +13,33 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { formatParrainIdentifier } from '@/lib/normalization';
 import { formatDateTime } from '@/lib/utils';
 
 interface DetailPayload {
   participant: Participant;
   activeParrain: Participant | null;
+  activeAssignmentMeta?: {
+    id: string;
+    parrain_phone_raw: string | null;
+    matching_status: string;
+    matching_notes: string | null;
+  } | null;
   activeFilleuls: Participant[];
   assignmentHistory: Array<{
     id: string;
     status: string;
     assigned_at: string;
-    parrain?: { id: string; full_name: string; filiere: string; phone: string } | null;
+    ended_at?: string | null;
+    parrain_phone_raw?: string | null;
+    change_reason?: string | null;
+    parrain?: {
+      id: string;
+      full_name: string | null;
+      filiere: string | null;
+      phone: string | null;
+      phone_raw?: string | null;
+    } | null;
   }>;
 }
 
@@ -42,12 +58,14 @@ export default function AdminParticipantDetailPage() {
     role: 'FILLEUL' as ParticipantRole,
     filiere: '',
     niveau: '',
-    langue: 'FR' as ParticipantLangue,
+    langue: '' as '' | ParticipantLangue,
     sexe: '' as '' | ParticipantSexe,
     formation: '',
     salle: '',
     external_ref: '',
     notes: '',
+    is_ambiguous: false,
+    ambiguity_note: '',
   });
 
   useEffect(() => {
@@ -67,17 +85,19 @@ export default function AdminParticipantDetailPage() {
         setDetail(payload);
         const p = payload.participant;
         setForm({
-          full_name: p.full_name,
-          phone: p.phone,
+          full_name: p.full_name ?? '',
+          phone: p.phone_raw ?? p.phone ?? '',
           role: p.role,
-          filiere: p.filiere,
-          niveau: p.niveau,
-          langue: p.langue,
+          filiere: p.filiere ?? '',
+          niveau: p.niveau ?? '',
+          langue: p.langue ?? '',
           sexe: p.sexe ?? '',
           formation: p.formation ?? '',
           salle: p.salle ?? '',
           external_ref: p.external_ref ?? '',
           notes: p.notes ?? '',
+          is_ambiguous: Boolean(p.is_ambiguous),
+          ambiguity_note: p.ambiguity_note ?? '',
         });
       } catch {
         if (active) {
@@ -101,12 +121,19 @@ export default function AdminParticipantDetailPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...form,
+          full_name: form.full_name.trim() || null,
+          phone: form.phone.trim() || null,
+          role: form.role,
+          filiere: form.filiere.trim() || null,
+          niveau: form.niveau.trim() || null,
+          langue: form.langue || null,
           sexe: form.sexe || null,
-          formation: form.formation || null,
-          salle: form.salle || null,
-          external_ref: form.external_ref || null,
-          notes: form.notes || null,
+          formation: form.formation.trim() || null,
+          salle: form.salle.trim() || null,
+          external_ref: form.external_ref.trim() || null,
+          notes: form.notes.trim() || null,
+          is_ambiguous: form.is_ambiguous,
+          ambiguity_note: form.ambiguity_note.trim() || null,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -140,6 +167,17 @@ export default function AdminParticipantDetailPage() {
     }
   }
 
+  const hasActiveFilleulAssignment = Boolean(
+    detail?.activeParrain || detail?.activeAssignmentMeta
+  );
+  const activeParrainIdent = detail
+    ? formatParrainIdentifier(
+        detail.activeParrain,
+        detail.activeAssignmentMeta?.parrain_phone_raw,
+        locale
+      )
+    : null;
+
   return (
     <AdminShell>
       <Link
@@ -160,12 +198,17 @@ export default function AdminParticipantDetailPage() {
           {/* Edit Form */}
           <form
             onSubmit={handleSave}
-            className="space-y-5 rounded-panel border border-surface-border bg-white p-6 shadow-subtle lg:col-span-8"
+            className="min-w-0 space-y-5 rounded-panel border border-surface-border bg-white p-4 shadow-subtle sm:p-6 lg:col-span-8"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-4">
               <div>
                 <h1 className="font-serif text-2xl font-medium text-ink">
-                  {detail.participant.full_name}
+                  {detail.participant.full_name ??
+                    formatParrainIdentifier(
+                      detail.participant,
+                      detail.participant.phone_raw,
+                      locale
+                    ).displayTitle}
                 </h1>
                 <p className="mt-1 font-mono text-xs text-ink-secondary">
                   ID : {detail.participant.id}
@@ -178,29 +221,29 @@ export default function AdminParticipantDetailPage() {
               </Badge>
             </div>
 
+            <p className="text-xs text-ink-secondary">{dict.admin.identityHintNote}</p>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-ink">{dict.admin.colFullName} *</label>
+                <label className="block text-xs font-medium text-ink">{dict.admin.colFullName}</label>
                 <Input
                   value={form.full_name}
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                  required
                   className="mt-1"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink">{dict.admin.colPhone} *</label>
+                <label className="block text-xs font-medium text-ink">{dict.admin.colPhone}</label>
                 <Input
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  required
                   className="mt-1"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink">{dict.admin.colRole} *</label>
+                <label className="block text-xs font-medium text-ink">{dict.admin.colRole}</label>
                 <Select
                   value={form.role}
                   onChange={(e) => setForm({ ...form, role: e.target.value as ParticipantRole })}
@@ -212,32 +255,31 @@ export default function AdminParticipantDetailPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink">{dict.admin.colFiliere} *</label>
+                <label className="block text-xs font-medium text-ink">{dict.admin.colFiliere}</label>
                 <Input
                   value={form.filiere}
                   onChange={(e) => setForm({ ...form, filiere: e.target.value })}
-                  required
                   className="mt-1"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink">{dict.admin.colNiveau} *</label>
+                <label className="block text-xs font-medium text-ink">{dict.admin.colNiveau}</label>
                 <Input
                   value={form.niveau}
                   onChange={(e) => setForm({ ...form, niveau: e.target.value })}
-                  required
                   className="mt-1"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink">{dict.admin.colLangue} *</label>
+                <label className="block text-xs font-medium text-ink">{dict.admin.colLangue}</label>
                 <Select
                   value={form.langue}
-                  onChange={(e) => setForm({ ...form, langue: e.target.value as ParticipantLangue })}
+                  onChange={(e) => setForm({ ...form, langue: e.target.value as '' | ParticipantLangue })}
                   className="mt-1"
                 >
+                  <option value="">{dict.common.notProvided}</option>
                   <option value="FR">{dict.common.langFr}</option>
                   <option value="EN">{dict.common.langEn}</option>
                 </Select>
@@ -291,6 +333,30 @@ export default function AdminParticipantDetailPage() {
                 />
               </div>
 
+              <div className="sm:col-span-2 rounded-control border border-surface-border bg-surface-subtle p-3.5">
+                <label className="flex items-center gap-2.5 text-xs font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.is_ambiguous}
+                    onChange={(e) => setForm({ ...form, is_ambiguous: e.target.checked })}
+                    className="h-4 w-4 accent-bordeaux-primary"
+                  />
+                  <span>{dict.admin.ambiguousFlagLabel}</span>
+                </label>
+                {form.is_ambiguous && (
+                  <div className="mt-3">
+                    <label className="block text-xs text-ink-secondary">
+                      {dict.admin.ambiguityNoteLabel}
+                    </label>
+                    <Input
+                      value={form.ambiguity_note}
+                      onChange={(e) => setForm({ ...form, ambiguity_note: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-ink">
                   {dict.admin.colNotes} ({dict.common.optional})
@@ -313,7 +379,10 @@ export default function AdminParticipantDetailPage() {
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span>{dict.common.delete}</span>
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button
+                type="submit"
+                disabled={saving || (!form.full_name.trim() && !form.phone.trim())}
+              >
                 <Save className="h-4 w-4" strokeWidth={1.6} />
                 <span>{saving ? dict.common.saving : dict.common.save}</span>
               </Button>
@@ -321,22 +390,31 @@ export default function AdminParticipantDetailPage() {
           </form>
 
           {/* Attribution Status Sidebar */}
-          <div className="space-y-5 lg:col-span-4">
+          <div className="min-w-0 space-y-5 lg:col-span-4">
             <div className="rounded-panel border border-surface-border bg-white p-6 shadow-subtle">
               <h2 className="font-serif text-lg font-medium text-ink">
                 {dict.admin.attributionStatusTitle}
               </h2>
               {detail.participant.role === 'FILLEUL' ? (
-                detail.activeParrain ? (
+                hasActiveFilleulAssignment && activeParrainIdent ? (
                   <div className="mt-4 space-y-3">
                     <div className="rounded-control border border-bordeaux-primary/20 bg-bordeaux-tint p-4">
                       <p className="text-xs text-ink-secondary">{dict.admin.activeParrainLabel}</p>
                       <p className="mt-1 font-serif text-lg font-medium text-bordeaux-primary">
-                        {detail.activeParrain.full_name}
+                        {activeParrainIdent.displayTitle}
                       </p>
-                      <p className="mt-1 font-mono text-xs text-ink-secondary">
-                        {detail.activeParrain.phone} • {detail.activeParrain.filiere}
-                      </p>
+                      {activeParrainIdent.hasName && (
+                        <p className="mt-1 font-mono text-xs text-ink-secondary">
+                          {[activeParrainIdent.contactPhone, detail.activeParrain?.filiere]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                      )}
+                      {detail.activeAssignmentMeta?.matching_notes && (
+                        <p className="mt-1.5 text-[11px] text-gold-dark">
+                          {detail.activeAssignmentMeta.matching_notes}
+                        </p>
+                      )}
                     </div>
                     <a
                       href={`/api/admin/attestation/${detail.participant.id}?locale=${locale}`}
@@ -371,10 +449,12 @@ export default function AdminParticipantDetailPage() {
                             href={`/admin/participants/${f.id}`}
                             className="font-medium text-bordeaux-primary hover:underline"
                           >
-                            {f.full_name}
+                            {f.full_name ?? f.phone ?? '—'}
                           </Link>
                           <p className="mt-0.5 text-ink-secondary">
-                            {f.filiere} • {f.niveau} • {f.phone}
+                            {[f.filiere, f.niveau, f.phone ?? f.phone_raw]
+                              .filter(Boolean)
+                              .join(' • ')}
                           </p>
                         </li>
                       ))}
@@ -399,30 +479,41 @@ export default function AdminParticipantDetailPage() {
                   {dict.admin.assignmentHistoryTitle}
                 </h3>
                 <ul className="mt-3 space-y-2.5 text-xs">
-                  {detail.assignmentHistory.map((h) => (
-                    <li
-                      key={h.id}
-                      className="rounded-control border border-surface-border bg-surface-subtle p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-ink">
-                          {h.parrain?.full_name ?? '—'}
-                        </span>
-                        <Badge variant={h.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                          {h.status === 'ACTIVE'
-                            ? dict.admin.assignmentStatusActive
-                            : h.status === 'REPLACED'
-                              ? dict.admin.assignmentStatusReplaced
-                              : h.status === 'REVOKED'
-                                ? dict.admin.assignmentStatusRevoked
-                                : h.status}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 font-mono text-[11px] text-ink-secondary">
-                        {formatDateTime(h.assigned_at, locale)}
-                      </p>
-                    </li>
-                  ))}
+                  {detail.assignmentHistory.map((h) => {
+                    const hIdent = formatParrainIdentifier(
+                      h.parrain,
+                      h.parrain_phone_raw,
+                      locale
+                    );
+                    return (
+                      <li
+                        key={h.id}
+                        className="rounded-control border border-surface-border bg-surface-subtle p-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-ink">{hIdent.displayTitle}</span>
+                          <Badge variant={h.status === 'ACTIVE' ? 'success' : 'neutral'}>
+                            {h.status === 'ACTIVE'
+                              ? dict.admin.assignmentStatusActive
+                              : h.status === 'REASSIGNED' || h.status === 'REPLACED'
+                                ? dict.admin.assignmentStatusReplaced
+                                : h.status === 'REVOKED'
+                                  ? dict.admin.assignmentStatusRevoked
+                                  : h.status}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 font-mono text-[11px] text-ink-secondary">
+                          {formatDateTime(h.assigned_at, locale)}
+                          {h.ended_at ? ` → ${formatDateTime(h.ended_at, locale)}` : ''}
+                        </p>
+                        {h.change_reason && (
+                          <p className="mt-1 text-[11px] text-ink-secondary">
+                            {dict.admin.historyReasonLabel} : {h.change_reason}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
